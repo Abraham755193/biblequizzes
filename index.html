@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>聖經小學堂 — 一萬題和合本聖經四選一題庫</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232B5B4E'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='36' fill='%23FFFDF7'%3E✝%3C/text%3E%3C/svg%3E" />
+  <meta name="description" content="收錄一萬題嚴謹出自《聖經和合本》的四選一選擇題，涵蓋舊約與新約全 66 卷書，題題標明聖經出處與完整經文。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <button type="button" class="brand" id="nav-home-brand" aria-label="返回聖經小學堂首頁">
+        <span class="brand-emblem" aria-hidden="true">✝</span>
+        <span class="brand-text">
+          <span class="brand-title">聖經小學堂</span>
+          <span class="brand-sub">和合本一萬題庫・題題標明出處</span>
+        </span>
+      </button>
+
+      <nav class="main-nav" aria-label="主導覽列">
+        <button type="button" class="nav-btn active" id="nav-home" data-view="home">學習大廳</button>
+        <button type="button" class="nav-btn" id="nav-explorer" data-view="explorer">一萬題庫總覽</button>
+        <button type="button" class="nav-btn" id="nav-mistakes" data-view="mistakes">
+          錯題本 <span class="badge-count" id="mistakes-badge">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- VIEW 1: HOME / STUDY HALL -->
+    <section id="view-home" class="view active" aria-labelledby="hero-heading">
+      <div class="hero-card">
+        <div class="hero-body">
+          <p class="hero-kicker">Chinese Union Version · 聖經和合本（繁體）</p>
+          <h1 id="hero-heading">探索聖經真理的一萬道試煉</h1>
+          <p class="hero-desc">
+            全站 <strong>10,000 題</strong> 皆嚴謹取自《聖經和合本》66 卷書，採四選一選擇題形式，每題皆附確切<strong>聖經出處</strong>與完整經文對照。
+          </p>
+          <div class="hero-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="btn-quick-10">
+              開始每日 10 題挑戰
+            </button>
+            <button type="button" class="btn btn-secondary btn-lg" id="btn-random-25">
+              全本隨機 25 題
+            </button>
+            <button type="button" class="btn btn-outline btn-lg" id="btn-open-explorer">
+              瀏覽 10,000 題庫
+            </button>
+          </div>
+        </div>
+        <div class="hero-stats" aria-label="個人學習統計">
+          <div class="stat-item">
+            <span class="stat-value" id="stat-total-bank">10,000</span>
+            <span class="stat-label">收錄總題數</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value" id="stat-answered">0</span>
+            <span class="stat-label">累計作答</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value" id="stat-accuracy">0%</span>
+            <span class="stat-label">總答對率</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value" id="stat-best-streak">0</span>
+            <span class="stat-label">最高連勝</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="section-block" aria-labelledby="custom-setup-heading">
+        <div class="section-header">
+          <h2 id="custom-setup-heading">自訂測驗條件</h2>
+          <p class="section-sub">選擇題型與題數，立刻開始練習</p>
+        </div>
+        <div class="setup-bar">
+          <div class="setup-group">
+            <label for="select-qtype">題型篩選</label>
+            <select id="select-qtype" class="form-select">
+              <option value="all">全部題型（綜合挑戰）</option>
+              <option value="fill">經文填空</option>
+              <option value="next">經文接龍</option>
+              <option value="book">書卷出處</option>
+              <option value="match">經文辨識</option>
+              <option value="speaker">人物對話</option>
+            </select>
+          </div>
+          <div class="setup-group">
+            <label for="select-count">測驗題數</label>
+            <select id="select-count" class="form-select">
+              <option value="10">10 題</option>
+              <option value="20" selected>20 題</option>
+              <option value="50">50 題</option>
+              <option value="100">100 題</option>
+            </select>
+          </div>
+          <div class="setup-group">
+            <label for="select-testament">聖經範圍</label>
+            <select id="select-testament" class="form-select">
+              <option value="all">新舊約全書（66 卷）</option>
+              <option value="舊約">舊約聖經（39 卷）</option>
+              <option value="新約">新約聖經（27 卷）</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-start-custom">
+            開始自訂測驗
+          </button>
+        </div>
+      </section>
+
+      <section class="section-block" aria-labelledby="categories-heading">
+        <div class="section-header">
+          <h2 id="categories-heading">聖經八大分類專區</h2>
+          <p class="section-sub">點擊任一分類，立即進入該書卷群組測驗</p>
+        </div>
+        <div class="category-grid" id="category-grid">
+          <!-- Populated dynamically from data/manifest.json -->
+        </div>
+      </section>
+    </section>
+
+    <!-- VIEW 2: QUIZ ARENA -->
+    <section id="view-quiz" class="view" aria-labelledby="quiz-question-text">
+      <div class="quiz-topbar">
+        <button type="button" class="btn btn-ghost" id="btn-quit-quiz">← 返回大廳</button>
+        <div class="quiz-meta">
+          <span class="pill pill-cat" id="quiz-cat-label">分類</span>
+          <span class="pill pill-type" id="quiz-type-label">題型</span>
+          <span class="pill pill-progress" id="quiz-progress-text">第 1 / 10 題</span>
+        </div>
+        <div class="quiz-score-live">
+          連勝 <strong id="quiz-streak">0</strong> ｜ 得分 <strong id="quiz-score">0</strong>
+        </div>
+      </div>
+
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="quiz-progress-bar">
+        <div class="progress-fill" id="quiz-progress-fill"></div>
+      </div>
+
+      <article class="quiz-card">
+        <div class="quiz-ref-banner">
+          <span class="ref-icon" aria-hidden="true">📖</span>
+          <span class="ref-label">聖經出處（和合本）：</span>
+          <strong id="quiz-ref-display">創世記 1:1</strong>
+        </div>
+
+        <h2 class="quiz-question" id="quiz-question-text">題目載入中...</h2>
+
+        <div class="options-grid" id="quiz-options" role="radiogroup" aria-label="四選一選項">
+          <!-- 4 option buttons rendered here -->
+        </div>
+
+        <div class="answer-feedback hidden" id="quiz-feedback" aria-live="polite">
+          <div class="feedback-header" id="feedback-status"></div>
+          <div class="verse-box">
+            <div class="verse-box-ref" id="feedback-ref"></div>
+            <p class="verse-box-text" id="feedback-verse"></p>
+          </div>
+          <div class="feedback-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="btn-next-question">
+              下一題 (Enter) →
+            </button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- VIEW 3: QUIZ SUMMARY -->
+    <section id="view-summary" class="view" aria-labelledby="summary-heading">
+      <div class="summary-card">
+        <p class="summary-kicker">測驗完成</p>
+        <h2 id="summary-heading">本次成績結算</h2>
+        <div class="summary-metrics">
+          <div class="metric-box">
+            <span class="metric-num" id="sum-score">0 / 10</span>
+            <span class="metric-label">答對題數</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-num" id="sum-accuracy">0%</span>
+            <span class="metric-label">正確率</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-num" id="sum-streak">0</span>
+            <span class="metric-label">本輪最高連勝</span>
+          </div>
+        </div>
+        <div class="summary-actions">
+          <button type="button" class="btn btn-primary" id="btn-retry-same">再測一輪同分類</button>
+          <button type="button" class="btn btn-secondary hidden" id="btn-review-round-mistakes">複習本輪錯題</button>
+          <button type="button" class="btn btn-outline" id="btn-summary-home">返回學習大廳</button>
+        </div>
+
+        <div class="summary-review-list" id="summary-review-list">
+          <!-- Missed or all questions review -->
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: 10,000 QUESTION BANK EXPLORER -->
+    <section id="view-explorer" class="view" aria-labelledby="explorer-heading">
+      <div class="section-header">
+        <h2 id="explorer-heading">一萬題庫總覽與檢索</h2>
+        <p class="section-sub">可依分類、書卷、題型或經文關鍵字檢索全部 10,000 題和合本題庫</p>
+      </div>
+
+      <div class="explorer-filters">
+        <div class="filter-item">
+          <label for="exp-cat">分類</label>
+          <select id="exp-cat" class="form-select">
+            <option value="all">全部分類（10,000 題）</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="exp-book">書卷</label>
+          <select id="exp-book" class="form-select">
+            <option value="all">全部 66 卷</option>
+          </select>
+        </div>
+        <div class="filter-item">
+          <label for="exp-type">題型</label>
+          <select id="exp-type" class="form-select">
+            <option value="all">全部題型</option>
+            <option value="fill">經文填空</option>
+            <option value="next">經文接龍</option>
+            <option value="book">書卷出處</option>
+            <option value="match">經文辨識</option>
+            <option value="speaker">人物對話</option>
+          </select>
+        </div>
+        <div class="filter-item filter-search">
+          <label for="exp-search">關鍵字搜尋（經文 / 出處 / 題目）</label>
+          <input type="search" id="exp-search" class="form-input" placeholder="例如：愛世人、詩篇 23、摩西、伯利恆..." />
+        </div>
+      </div>
+
+      <div class="explorer-toolbar">
+        <span id="exp-result-count">正在載入題庫...</span>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-quiz-filtered">
+          用篩選結果出題測驗
+        </button>
+      </div>
+
+      <div class="explorer-list" id="exp-list"></div>
+
+      <div class="pagination" id="exp-pagination">
+        <button type="button" class="btn btn-outline btn-sm" id="exp-prev">上一頁</button>
+        <span id="exp-page-info">第 1 頁</span>
+        <button type="button" class="btn btn-outline btn-sm" id="exp-next">下一頁</button>
+      </div>
+    </section>
+
+    <!-- VIEW 5: MISTAKES NOTEBOOK -->
+    <section id="view-mistakes" class="view" aria-labelledby="mistakes-heading">
+      <div class="section-header">
+        <h2 id="mistakes-heading">我的錯題複習本</h2>
+        <p class="section-sub">記錄答錯的和合本題目與經文出處，反覆練習直到熟記</p>
+      </div>
+      <div class="mistakes-toolbar">
+        <button type="button" class="btn btn-primary" id="btn-start-mistakes-quiz">全部錯題測驗</button>
+        <button type="button" class="btn btn-outline" id="btn-clear-mistakes">清空錯題本</button>
+      </div>
+      <div class="explorer-list" id="mistakes-list"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>聖經小學堂・全題庫 10,000 題皆出自《聖經和合本（繁體字）》公共領域文本</p>
+      <p class="footer-note">四選一選擇題｜題題標明書卷章節出處</p>
+    </div>
+  </footer>
+
+  <div class="loading-overlay hidden" id="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-box">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="loading-text">正在載入和合本聖經題庫...</p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+{
+  "title": "聖經小學堂 — 和合本一萬題庫",
+  "version": "和合本 (繁體字 CUV)",
+  "totalQuestions": 10000,
+  "typeCounts": {
+    "speaker": 152,
+    "fill": 4000,
+    "next": 2648,
+    "book": 2000,
+    "match": 1200
+  },
+  "categories": [
+    {
+      "id": "pentateuch",
+      "name": "摩西五經",
+      "desc": "創世記 – 申命記",
+      "count": 1875,
+      "file": "data/pentateuch.json",
+      "booksCount": 5
+    },
+    {
+      "id": "history",
+      "name": "舊約歷史書",
+      "desc": "約書亞記 – 以斯帖記",
+      "count": 2257,
+      "file": "data/history.json",
+      "booksCount": 12
+    },
+    {
+      "id": "wisdom",
+      "name": "詩歌智慧書",
+      "desc": "約伯記 – 雅歌",
+      "count": 1518,
+      "file": "data/wisdom.json",
+      "booksCount": 5
+    },
+    {
+      "id": "prophets",
+      "name": "大小先知書",
+      "desc": "以賽亞書 – 瑪拉基書",
+      "count": 1760,
+      "file": "data/prophets.json",
+      "booksCount": 17
+    },
+    {
+      "id": "gospels",
+      "name": "四福音書",
+      "desc": "馬太福音 – 約翰福音",
+      "count": 1191,
+      "file": "data/gospels.json",
+      "booksCount": 4
+    },
+    {
+      "id": "acts",
+      "name": "使徒行傳",
+      "desc": "初期教會與宣教旅程",
+      "count": 332,
+      "file": "data/acts.json",
+      "booksCount": 1
+    },
+    {
+      "id": "epistles",
+      "name": "保羅書信",
+      "desc": "羅馬書 – 腓利門書",
+      "count": 684,
+      "file": "data/epistles.json",
+      "booksCount": 13
+    },
+    {
+      "id": "general",
+      "name": "普通書信與啟示錄",
+      "desc": "希伯來書 – 啟示錄",
+      "count": 383,
+      "file": "data/general.json",
+      "booksCount": 8
+    }
+  ]
+}
