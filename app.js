@@ -4,6 +4,7 @@
   const STORAGE_STATS_KEY = "bible_school_stats_v1";
   const STORAGE_MISTAKES_KEY = "bible_school_mistakes_v1";
   const OPTION_LETTERS = ["A", "B", "C", "D"];
+  const LEVEL_NAMES = { easy: "低級", medium: "中級", hard: "高級" };
   const PAGE_SIZE = 20;
 
   const state = {
@@ -14,7 +15,13 @@
     stats: loadStats(),
     mistakes: loadMistakes(),
     quiz: {
+      mode: "fixed", // "fixed" | "auto"
       questions: [],
+      pools: { easy: [], medium: [], hard: [] },
+      adaptiveLevel: "easy",
+      adaptiveCorrectStreak: 0,
+      adaptiveWrongStreak: 0,
+      totalTarget: 10,
       index: 0,
       score: 0,
       streak: 0,
@@ -23,13 +30,33 @@
       roundMistakes: [],
       lastConfig: null,
     },
+    compete: {
+      active: false,
+      teams: [],
+      activeTeamIdx: 0,
+      turnMode: "rotate",
+      levelMode: "easy",
+      adaptiveLevel: "easy",
+      adaptiveCorrectStreak: 0,
+      adaptiveWrongStreak: 0,
+      pools: { easy: [], medium: [], hard: [] },
+      mixedPool: [],
+      currentQ: null,
+      qIndex: 0,
+      answered: false,
+      timeLeft: 120,
+      timerId: null,
+    },
     explorer: {
       filtered: [],
       page: 1,
     },
+    host: {
+      recognition: null,
+      listeningMode: null,
+    },
   };
 
-  // DOM helpers
   const $ = (id) => document.getElementById(id);
 
   function loadStats() {
@@ -75,6 +102,14 @@
   }
 
   function switchView(viewName) {
+    stopSpeech();
+    stopListening();
+    if (viewName !== "compete" && state.compete.timerId) {
+      clearInterval(state.compete.timerId);
+      state.compete.timerId = null;
+      state.compete.active = false;
+    }
+
     document.querySelectorAll(".view").forEach((el) => el.classList.remove("active"));
     $(`view-${viewName}`).classList.add("active");
 
@@ -124,6 +159,179 @@
     return found ? found.name : catId;
   }
 
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // ==================== VIRTUAL HOST (TTS + STT) ====================
+  function cleanTextForSpeech(text) {
+    return String(text)
+      .replace(/（　+）/g, "空格")
+      .replace(/＿+/g, "下一句是什麼")
+      .replace(/[「」『』]/g, "");
+  }
+
+  function stopSpeech() {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    $("host-avatar-quiz")?.classList.remove("is-speaking");
+    $("host-avatar-comp")?.classList.remove("is-speaking");
+  }
+
+  function speakText(text, mode = "quiz") {
+    if (!("speechSynthesis" in window)) {
+      setHostStatus(mode, "此瀏覽器不支援語音朗讀功能。");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(cleanTextForSpeech(text));
+    utter.lang = "zh-TW";
+    utter.rate = parseFloat($("select-tts-rate")?.value || "1") || 1;
+
+    const voices = window.speechSynthesis.getVoices();
+    const zhVoice =
+      voices.find((v) => v.lang.toLowerCase().includes("zh-tw")) ||
+      voices.find((v) => v.lang.toLowerCase().includes("zh"));
+    if (zhVoice) utter.voice = zhVoice;
+
+    const avatar = mode === "compete" ? $("host-avatar-comp") : $("host-avatar-quiz");
+    utter.onstart = () => avatar?.classList.add("is-speaking");
+    utter.onend = () => avatar?.classList.remove("is-speaking");
+    utter.onerror = () => avatar?.classList.remove("is-speaking");
+
+    window.speechSynthesis.speak(utter);
+  }
+
+  function speakQuestion(q, mode = "quiz") {
+    if (!q) return;
+    const optsSpeech = q.opts
+      .map((o, i) => `選項 ${OPTION_LETTERS[i]}，${o}`)
+      .join("。");
+    speakText(`${q.q}。${optsSpeech}`, mode);
+  }
+
+  function setHostStatus(mode, msg) {
+    const el = mode === "compete" ? $("host-status-comp") : $("host-status-quiz");
+    if (el) el.textContent = msg;
+  }
+
+  function stopListening() {
+    if (state.host.recognition) {
+      try {
+        state.host.recognition.stop();
+      } catch (_) {}
+      state.host.recognition = null;
+    }
+    state.host.listeningMode = null;
+    $("host-avatar-quiz")?.classList.remove("is-listening");
+    $("host-avatar-comp")?.classList.remove("is-listening");
+    if ($("btn-listen-quiz")) $("btn-listen-quiz").textContent = "🎤 聽答案";
+    if ($("btn-listen-comp")) $("btn-listen-comp").textContent = "🎤 聽答案";
+  }
+
+  function matchSpokenAnswer(transcript, opts) {
+    const t = transcript.trim().toLowerCase();
+    // Direct letter or number cues
+    if (/\b[a]\b|選項a|選a|第一個|第一|甲|1號|^1$/.test(t)) return 0;
+    if (/\b[b]\b|選項b|選b|第二個|第二|乙|2號|^2$/.test(t)) return 1;
+    if (/\b[c]\b|選項c|選c|第三個|第三|丙|3號|^3$/.test(t)) return 2;
+    if (/\b[d]\b|選項d|選d|第四個|第四|丁|4號|^4$/.test(t)) return 3;
+
+    // Fuzzy match against option text
+    for (let i = 0; i < opts.length; i++) {
+      const optClean = opts[i].replace(/[，。！？：「」\s]/g, "").toLowerCase();
+      const tClean = t.replace(/[，。！？：「」\s]/g, "");
+      if (tClean && (optClean.includes(tClean) || tClean.includes(optClean))) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function startListening(mode = "quiz") {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setHostStatus(mode, "此瀏覽器不支援語音辨識（建議使用 Chrome / Edge），請直接點選選項。");
+      return;
+    }
+
+    if (state.host.listeningMode === mode) {
+      stopListening();
+      setHostStatus(mode, "已停止語音聆聽。");
+      return;
+    }
+
+    stopSpeech();
+    stopListening();
+
+    const rec = new SpeechRec();
+    rec.lang = "zh-TW";
+    rec.interimResults = false;
+    rec.maxAlternatives = 3;
+
+    state.host.recognition = rec;
+    state.host.listeningMode = mode;
+
+    const avatar = mode === "compete" ? $("host-avatar-comp") : $("host-avatar-quiz");
+    const btn = mode === "compete" ? $("btn-listen-comp") : $("btn-listen-quiz");
+    avatar?.classList.add("is-listening");
+    if (btn) btn.textContent = "⏹ 停止聆聽";
+    setHostStatus(mode, "🎤 正在聆聽您的回答（請說 A、B、C、D 或答案內容）...");
+
+    rec.onresult = (event) => {
+      const results = Array.from(event.results[0]).map((r) => r.transcript);
+      const q = mode === "compete"
+        ? state.compete.currentQ
+        : state.quiz.questions[state.quiz.index];
+
+      if (!q) return;
+
+      let matchedIdx = -1;
+      for (const transcript of results) {
+        matchedIdx = matchSpokenAnswer(transcript, q.opts);
+        if (matchedIdx !== -1) break;
+      }
+
+      const heard = results[0];
+      if (matchedIdx !== -1) {
+        setHostStatus(mode, `✓ 聽到「${heard}」，已為您選擇 ${OPTION_LETTERS[matchedIdx]}`);
+        stopListening();
+        if (mode === "compete") {
+          handleCompeteAnswer(matchedIdx);
+        } else {
+          handleSelectOption(matchedIdx);
+        }
+      } else {
+        setHostStatus(mode, `聽到「${heard}」，無法辨識為選項 A–D，請再試一次或直接點擊。`);
+        stopListening();
+      }
+    };
+
+    rec.onerror = (e) => {
+      setHostStatus(mode, `語音辨識未成功（${e.error === "not-allowed" ? "未授予麥克風權限" : e.error}），請直接點選選項。`);
+      stopListening();
+    };
+
+    rec.onend = () => {
+      if (state.host.listeningMode === mode) {
+        stopListening();
+      }
+    };
+
+    try {
+      rec.start();
+    } catch (err) {
+      setHostStatus(mode, "無法啟動麥克風，請確認權限設定。");
+      stopListening();
+    }
+  }
+
+  // ==================== HOME & STATS ====================
   function renderHomeStats() {
     const { answered, correct, bestStreak } = state.stats;
     const acc = answered > 0 ? Math.round((correct / answered) * 100) : 0;
@@ -150,27 +358,49 @@
           </div>
           <p class="cat-desc">${cat.desc}（含 ${cat.booksCount} 卷書）</p>
         </div>
-        <span class="cat-cta">開始 20 題測驗 →</span>
+        <span class="cat-cta">開始分級測驗 →</span>
       `;
       card.addEventListener("click", () => {
-        startQuizFromCategory(cat.id, 20);
+        const level = $("select-level").value || "auto";
+        const count = parseInt($("select-count").value, 10) || 20;
+        startQuizFromCategory(cat.id, count, level);
       });
       grid.appendChild(card);
     }
   }
 
-  async function startQuizFromCategory(catId, count = 20) {
+  // ==================== QUIZ MODE (FIXED & AUTO ADAPTIVE) ====================
+  function buildPools(pool) {
+    return {
+      easy: shuffleArray(pool.filter((q) => q.level === "easy")),
+      medium: shuffleArray(pool.filter((q) => q.level === "medium")),
+      hard: shuffleArray(pool.filter((q) => q.level === "hard")),
+    };
+  }
+
+  function popAdaptiveQuestion(pools, preferredLevel) {
+    if (pools[preferredLevel] && pools[preferredLevel].length > 0) {
+      return pools[preferredLevel].pop();
+    }
+    for (const fallback of ["easy", "medium", "hard"]) {
+      if (pools[fallback] && pools[fallback].length > 0) {
+        return pools[fallback].pop();
+      }
+    }
+    return null;
+  }
+
+  async function startQuizFromCategory(catId, count = 20, level = "auto") {
     showLoading(`正在準備「${getCatName(catId)}」題庫...`);
     try {
       const qs = await loadCategory(catId);
-      const picked = shuffleArray(qs).slice(0, Math.min(count, qs.length));
-      launchQuiz(picked, { mode: "category", catId, count });
+      launchQuizWithPool(qs, { mode: "category", catId, count, level });
     } finally {
       hideLoading();
     }
   }
 
-  async function startCustomQuiz({ count, qtype, testament }) {
+  async function startCustomQuiz({ count, qtype, testament, level }) {
     const all = await loadAllCategories();
     let pool = all;
     if (qtype && qtype !== "all") {
@@ -183,13 +413,56 @@
       alert("找不到符合條件的題目，請調整篩選條件。");
       return;
     }
-    const picked = shuffleArray(pool).slice(0, Math.min(count, pool.length));
-    launchQuiz(picked, { mode: "custom", count, qtype, testament });
+    launchQuizWithPool(pool, { mode: "custom", count, qtype, testament, level });
   }
 
-  function launchQuiz(questions, config) {
+  function launchQuizWithPool(pool, config) {
+    const level = config.level || "auto";
+    const count = config.count || 20;
+
+    if (level === "auto") {
+      const pools = buildPools(pool);
+      const firstQ = popAdaptiveQuestion(pools, "easy");
+      if (!firstQ) {
+        alert("題庫數量不足，無法開始測驗。");
+        return;
+      }
+      const actualTotal = Math.min(count, pool.length);
+      state.quiz = {
+        mode: "auto",
+        questions: [firstQ],
+        pools,
+        adaptiveLevel: firstQ.level || "easy",
+        adaptiveCorrectStreak: 0,
+        adaptiveWrongStreak: 0,
+        totalTarget: actualTotal,
+        index: 0,
+        score: 0,
+        streak: 0,
+        maxStreak: 0,
+        answered: false,
+        roundMistakes: [],
+        lastConfig: config,
+      };
+      switchView("quiz");
+      renderCurrentQuestion("自動分級已啟動：由「低級」開始，連續答對將自動升級");
+    } else {
+      let filtered = level === "all" ? pool : pool.filter((q) => q.level === level);
+      if (filtered.length === 0) filtered = pool;
+      const picked = shuffleArray(filtered).slice(0, Math.min(count, filtered.length));
+      launchFixedQuiz(picked, config);
+    }
+  }
+
+  function launchFixedQuiz(questions, config) {
     state.quiz = {
+      mode: "fixed",
       questions,
+      pools: { easy: [], medium: [], hard: [] },
+      adaptiveLevel: "easy",
+      adaptiveCorrectStreak: 0,
+      adaptiveWrongStreak: 0,
+      totalTarget: questions.length,
       index: 0,
       score: 0,
       streak: 0,
@@ -199,26 +472,39 @@
       lastConfig: config,
     };
     switchView("quiz");
-    renderCurrentQuestion();
+    renderCurrentQuestion("");
   }
 
-  function renderCurrentQuestion() {
-    const { questions, index, score, streak } = state.quiz;
+  function applyLevelBadge(el, level) {
+    const lvl = level || "medium";
+    el.textContent = LEVEL_NAMES[lvl] || "中級";
+    el.className = `pill pill-level level-${lvl}`;
+  }
+
+  function renderCurrentQuestion(adaptiveMessage = "") {
+    const { questions, index, score, streak, totalTarget, mode } = state.quiz;
     const q = questions[index];
-    const total = questions.length;
 
     state.quiz.answered = false;
     $("quiz-cat-label").textContent = getCatName(q.cat);
+    applyLevelBadge($("quiz-level-label"), q.level);
     $("quiz-type-label").textContent = q.typeLabel;
-    $("quiz-progress-text").textContent = `第 ${index + 1} / ${total} 題`;
+    $("quiz-progress-text").textContent = `第 ${index + 1} / ${totalTarget} 題`;
     $("quiz-streak").textContent = String(streak);
     $("quiz-score").textContent = String(score);
 
-    const pct = Math.round(((index) / total) * 100);
+    const noteEl = $("adaptive-note");
+    if (mode === "auto") {
+      noteEl.classList.remove("hidden");
+      noteEl.textContent = adaptiveMessage || `自動分級模式・目前：${LEVEL_NAMES[state.quiz.adaptiveLevel]}`;
+    } else {
+      noteEl.classList.add("hidden");
+    }
+
+    const pct = Math.round((index / totalTarget) * 100);
     $("quiz-progress-fill").style.width = `${pct}%`;
     $("quiz-progress-bar").setAttribute("aria-valuenow", String(pct));
 
-    // For book/match questions, hide the exact book name before answering so it doesn't spoil the answer
     if (q.type === "book" || q.type === "match") {
       $("quiz-ref-display").textContent = "作答後揭曉書卷與章節出處";
     } else {
@@ -242,11 +528,50 @@
       btn.addEventListener("click", () => handleSelectOption(i));
       optsContainer.appendChild(btn);
     });
+
+    if ($("toggle-tts-quiz")?.checked) {
+      speakQuestion(q, "quiz");
+    }
+  }
+
+  function updateAdaptiveLevel(stateObj, isCorrect) {
+    let msg = "";
+    if (isCorrect) {
+      stateObj.adaptiveCorrectStreak += 1;
+      stateObj.adaptiveWrongStreak = 0;
+      if (stateObj.adaptiveCorrectStreak >= 2) {
+        if (stateObj.adaptiveLevel === "easy") {
+          stateObj.adaptiveLevel = "medium";
+          stateObj.adaptiveCorrectStreak = 0;
+          msg = "✨ 連續答對！難度自動升級至「中級」";
+        } else if (stateObj.adaptiveLevel === "medium") {
+          stateObj.adaptiveLevel = "hard";
+          stateObj.adaptiveCorrectStreak = 0;
+          msg = "🔥 連續答對！難度自動升級至「高級」";
+        }
+      }
+    } else {
+      stateObj.adaptiveWrongStreak += 1;
+      stateObj.adaptiveCorrectStreak = 0;
+      if (stateObj.adaptiveWrongStreak >= 2) {
+        if (stateObj.adaptiveLevel === "hard") {
+          stateObj.adaptiveLevel = "medium";
+          stateObj.adaptiveWrongStreak = 0;
+          msg = "💡 自動調整難度為「中級」";
+        } else if (stateObj.adaptiveLevel === "medium") {
+          stateObj.adaptiveLevel = "easy";
+          stateObj.adaptiveWrongStreak = 0;
+          msg = "💡 自動調整難度為「低級」穩固基礎";
+        }
+      }
+    }
+    return msg;
   }
 
   function handleSelectOption(selectedIdx) {
     if (state.quiz.answered) return;
     state.quiz.answered = true;
+    stopListening();
 
     const q = state.quiz.questions[state.quiz.index];
     const isCorrect = selectedIdx === q.ans;
@@ -273,12 +598,16 @@
     saveStats();
     renderHomeStats();
 
-    // Update live counters
+    let adaptiveMsg = "";
+    if (state.quiz.mode === "auto") {
+      adaptiveMsg = updateAdaptiveLevel(state.quiz, isCorrect);
+      state.quiz.nextAdaptiveMsg = adaptiveMsg;
+    }
+
     $("quiz-score").textContent = String(state.quiz.score);
     $("quiz-streak").textContent = String(state.quiz.streak);
     $("quiz-ref-display").textContent = q.ref;
 
-    // Highlight buttons
     const btns = $("quiz-options").querySelectorAll(".option-btn");
     btns.forEach((btn, i) => {
       btn.disabled = true;
@@ -289,11 +618,10 @@
       }
     });
 
-    // Show feedback with full CUV verse & reference
     const fbStatus = $("feedback-status");
     if (isCorrect) {
       fbStatus.className = "feedback-header ok";
-      fbStatus.textContent = "✓ 答對了！";
+      fbStatus.textContent = "✓ 答對了！" + (adaptiveMsg ? `（${adaptiveMsg}）` : "");
     } else {
       fbStatus.className = "feedback-header bad";
       fbStatus.textContent = `✗ 答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}. ${q.opts[q.ans]}`;
@@ -302,15 +630,32 @@
     $("feedback-ref").textContent = `聖經出處（和合本）：${q.ref}`;
     $("feedback-verse").textContent = `「${q.verseText}」`;
 
-    const isLast = state.quiz.index === state.quiz.questions.length - 1;
+    const isLast = state.quiz.index >= state.quiz.totalTarget - 1;
     $("btn-next-question").textContent = isLast ? "查看成績結算 →" : "下一題 (Enter) →";
     $("quiz-feedback").classList.remove("hidden");
+
+    if ($("toggle-tts-quiz")?.checked) {
+      const announce = isCorrect
+        ? `答對了！聖經出處是 ${q.ref}。`
+        : `答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。聖經出處是 ${q.ref}。`;
+      speakText(announce, "quiz");
+    }
   }
 
   function nextQuestion() {
-    if (state.quiz.index < state.quiz.questions.length - 1) {
+    stopSpeech();
+    if (state.quiz.index < state.quiz.totalTarget - 1) {
+      if (state.quiz.mode === "auto") {
+        const nextQ = popAdaptiveQuestion(state.quiz.pools, state.quiz.adaptiveLevel);
+        if (!nextQ) {
+          showSummary();
+          return;
+        }
+        state.quiz.questions.push(nextQ);
+      }
       state.quiz.index += 1;
-      renderCurrentQuestion();
+      renderCurrentQuestion(state.quiz.nextAdaptiveMsg || "");
+      state.quiz.nextAdaptiveMsg = "";
     } else {
       showSummary();
     }
@@ -350,6 +695,278 @@
     switchView("summary");
   }
 
+  // ==================== COMPETITION MODE ====================
+  function renderTeamNameInputs() {
+    const count = parseInt($("comp-team-count").value, 10) || 2;
+    const container = $("comp-team-names");
+    const existing = Array.from(container.querySelectorAll("input")).map((inp) => inp.value);
+    container.innerHTML = "";
+    const defaultNames = ["第一組", "第二組", "第三組", "第四組", "第五組", "第六組", "第七組", "第八組"];
+    for (let i = 0; i < count; i++) {
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "form-input";
+      inp.value = existing[i] || defaultNames[i];
+      inp.placeholder = defaultNames[i];
+      inp.maxLength = 16;
+      container.appendChild(inp);
+    }
+  }
+
+  async function startCompetition() {
+    const all = await loadAllCategories();
+    const teamInputs = Array.from($("comp-team-names").querySelectorAll("input"));
+    const teams = teamInputs.map((inp, idx) => ({
+      name: inp.value.trim() || `第${idx + 1}組`,
+      correct: 0,
+      attempts: 0,
+    }));
+
+    const duration = parseInt($("comp-duration").value, 10) || 120;
+    const turnMode = $("comp-turn-mode").value;
+    const levelMode = $("comp-level").value;
+    const autoTts = $("comp-auto-tts").checked;
+    $("toggle-tts-comp").checked = autoTts;
+
+    const pools = buildPools(all);
+    const mixedPool =
+      levelMode === "all"
+        ? shuffleArray(all)
+        : levelMode === "auto"
+        ? []
+        : shuffleArray(all.filter((q) => q.level === levelMode));
+
+    state.compete = {
+      active: true,
+      teams,
+      activeTeamIdx: 0,
+      turnMode,
+      levelMode,
+      adaptiveLevel: "easy",
+      adaptiveCorrectStreak: 0,
+      adaptiveWrongStreak: 0,
+      pools,
+      mixedPool,
+      currentQ: null,
+      qIndex: 0,
+      answered: false,
+      timeLeft: duration,
+      timerId: null,
+    };
+
+    $("compete-setup").classList.add("hidden");
+    $("compete-result").classList.add("hidden");
+    $("compete-arena").classList.remove("hidden");
+
+    updateCompeteTimerUI();
+    renderScoreboard();
+    loadNextCompeteQuestion();
+
+    state.compete.timerId = setInterval(() => {
+      state.compete.timeLeft -= 1;
+      updateCompeteTimerUI();
+      if (state.compete.timeLeft <= 0) {
+        finishCompetition();
+      }
+    }, 1000);
+  }
+
+  function updateCompeteTimerUI() {
+    const sec = Math.max(0, state.compete.timeLeft);
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    $("comp-timer").textContent = `${m}:${s}`;
+    $("comp-timer-box").classList.toggle("is-urgent", sec <= 15);
+  }
+
+  function renderScoreboard() {
+    const board = $("comp-scoreboard");
+    board.innerHTML = "";
+    state.compete.teams.forEach((team, idx) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `team-card ${idx === state.compete.activeTeamIdx ? "is-active" : ""}`;
+      card.innerHTML = `
+        <div class="team-card-name">${escapeHtml(team.name)}</div>
+        <div class="team-card-score">${team.correct} 分</div>
+        <div class="team-card-sub">已答 ${team.attempts} 題</div>
+      `;
+      card.addEventListener("click", () => {
+        if (!state.compete.active || state.compete.answered) return;
+        state.compete.activeTeamIdx = idx;
+        renderScoreboard();
+        updateActiveTeamBadge();
+      });
+      board.appendChild(card);
+    });
+    updateActiveTeamBadge();
+  }
+
+  function updateActiveTeamBadge() {
+    const team = state.compete.teams[state.compete.activeTeamIdx];
+    $("comp-active-team-badge").textContent = `目前作答：${team.name}`;
+  }
+
+  function pickCompeteQuestion() {
+    const c = state.compete;
+    if (c.levelMode === "auto") {
+      return popAdaptiveQuestion(c.pools, c.adaptiveLevel);
+    }
+    if (c.mixedPool.length === 0) {
+      // Refill if exhausted
+      c.mixedPool = shuffleArray(state.allQuestions);
+    }
+    return c.mixedPool.pop();
+  }
+
+  function loadNextCompeteQuestion() {
+    const q = pickCompeteQuestion();
+    if (!q) {
+      finishCompetition();
+      return;
+    }
+    state.compete.currentQ = q;
+    state.compete.qIndex += 1;
+    state.compete.answered = false;
+
+    applyLevelBadge($("comp-q-level"), q.level);
+    $("comp-q-type").textContent = q.typeLabel;
+    $("comp-q-count").textContent = `第 ${state.compete.qIndex} 題`;
+
+    if (q.type === "book" || q.type === "match") {
+      $("comp-ref-display").textContent = "作答後揭曉書卷與章節出處";
+    } else {
+      $("comp-ref-display").textContent = q.ref;
+    }
+
+    $("comp-question-text").textContent = q.q;
+    $("comp-feedback").classList.add("hidden");
+
+    const optsEl = $("comp-options");
+    optsEl.innerHTML = "";
+    q.opts.forEach((optText, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "option-btn";
+      btn.innerHTML = `
+        <span class="option-key">${OPTION_LETTERS[i]}</span>
+        <span class="option-text">${escapeHtml(optText)}</span>
+      `;
+      btn.addEventListener("click", () => handleCompeteAnswer(i));
+      optsEl.appendChild(btn);
+    });
+
+    if ($("toggle-tts-comp").checked) {
+      speakQuestion(q, "compete");
+    }
+  }
+
+  function handleCompeteAnswer(selectedIdx) {
+    if (!state.compete.active || state.compete.answered) return;
+    state.compete.answered = true;
+    stopListening();
+
+    const q = state.compete.currentQ;
+    const isCorrect = selectedIdx === q.ans;
+    const team = state.compete.teams[state.compete.activeTeamIdx];
+    team.attempts += 1;
+    if (isCorrect) {
+      team.correct += 1;
+    }
+
+    if (state.compete.levelMode === "auto") {
+      updateAdaptiveLevel(state.compete, isCorrect);
+    }
+
+    renderScoreboard();
+    $("comp-ref-display").textContent = q.ref;
+
+    const btns = $("comp-options").querySelectorAll(".option-btn");
+    btns.forEach((btn, i) => {
+      btn.disabled = true;
+      if (i === q.ans) btn.classList.add("is-correct");
+      else if (i === selectedIdx && !isCorrect) btn.classList.add("is-wrong");
+    });
+
+    const fbStatus = $("comp-feedback-status");
+    if (isCorrect) {
+      fbStatus.className = "feedback-header ok";
+      fbStatus.textContent = `✓ ${team.name} 答對了！加 1 分`;
+    } else {
+      fbStatus.className = "feedback-header bad";
+      fbStatus.textContent = `✗ ${team.name} 答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}. ${q.opts[q.ans]}`;
+    }
+
+    $("comp-feedback-ref").textContent = `聖經出處（和合本）：${q.ref}`;
+    $("comp-feedback-verse").textContent = `「${q.verseText}」`;
+    $("comp-feedback").classList.remove("hidden");
+
+    if ($("toggle-tts-comp").checked) {
+      const announce = isCorrect
+        ? `${team.name}答對了！`
+        : `${team.name}答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。`;
+      speakText(announce, "compete");
+    }
+  }
+
+  function nextCompeteQuestion() {
+    stopSpeech();
+    if (!state.compete.active) return;
+    if (state.compete.turnMode === "rotate") {
+      state.compete.activeTeamIdx =
+        (state.compete.activeTeamIdx + 1) % state.compete.teams.length;
+      renderScoreboard();
+    }
+    loadNextCompeteQuestion();
+  }
+
+  function finishCompetition() {
+    if (state.compete.timerId) {
+      clearInterval(state.compete.timerId);
+      state.compete.timerId = null;
+    }
+    state.compete.active = false;
+    stopSpeech();
+    stopListening();
+
+    $("compete-arena").classList.add("hidden");
+    $("compete-result").classList.remove("hidden");
+
+    const sorted = state.compete.teams.slice().sort((a, b) => {
+      if (b.correct !== a.correct) return b.correct - a.correct;
+      const accA = a.attempts > 0 ? a.correct / a.attempts : 0;
+      const accB = b.attempts > 0 ? b.correct / b.attempts : 0;
+      return accB - accA;
+    });
+
+    const topScore = sorted[0].correct;
+    const winners = sorted.filter((t) => t.correct === topScore).map((t) => t.name);
+    $("comp-winner-title").textContent =
+      topScore === 0
+        ? "時間到・競賽結束"
+        : winners.length > 1
+        ? `🏆 平手冠軍：${winners.join("、")}`
+        : `🏆 冠軍組別：${winners[0]}`;
+
+    const podium = $("comp-podium-list");
+    podium.innerHTML = "";
+    sorted.forEach((team, idx) => {
+      const acc = team.attempts > 0 ? Math.round((team.correct / team.attempts) * 100) : 0;
+      const isWinner = team.correct === topScore && topScore > 0;
+      const row = document.createElement("div");
+      row.className = `podium-item ${isWinner ? "is-winner" : ""}`;
+      row.innerHTML = `
+        <div>
+          <span class="podium-rank">第 ${idx + 1} 名・${escapeHtml(team.name)}</span>
+          <div style="font-size:0.84rem;color:var(--text-muted);">共作答 ${team.attempts} 題・正確率 ${acc}%</div>
+        </div>
+        <div class="podium-score">${team.correct} 題答對</div>
+      `;
+      podium.appendChild(row);
+    });
+  }
+
+  // ==================== EXPLORER & MISTAKES ====================
   function createBankItemCard(q, extraActions = null) {
     const el = document.createElement("div");
     el.className = "bank-item";
@@ -359,11 +976,14 @@
           `<div class="bank-opt ${i === q.ans ? "is-ans" : ""}">${OPTION_LETTERS[i]}. ${escapeHtml(opt)}</div>`
       )
       .join("");
+    const lvl = q.level || "medium";
+    const lvlLabel = q.levelLabel || LEVEL_NAMES[lvl];
 
     el.innerHTML = `
       <div class="bank-item-header">
         <div class="bank-item-tags">
           <span class="pill pill-cat">${escapeHtml(getCatName(q.cat))}</span>
+          <span class="pill pill-level level-${lvl}">${escapeHtml(lvlLabel)}</span>
           <span class="pill pill-type">${escapeHtml(q.typeLabel)}</span>
           <span class="pill">出處：${escapeHtml(q.ref)}</span>
         </div>
@@ -380,7 +1000,6 @@
     return el;
   }
 
-  // Explorer
   async function openExplorer() {
     switchView("explorer");
     const all = await loadAllCategories();
@@ -415,12 +1034,14 @@
   }
 
   function applyExplorerFilters() {
+    const levelVal = $("exp-level").value;
     const catVal = $("exp-cat").value;
     const bookVal = $("exp-book").value;
     const typeVal = $("exp-type").value;
     const kw = $("exp-search").value.trim().toLowerCase();
 
     let res = state.allQuestions;
+    if (levelVal !== "all") res = res.filter((q) => q.level === levelVal);
     if (catVal !== "all") res = res.filter((q) => q.cat === catVal);
     if (bookVal !== "all") res = res.filter((q) => q.book === bookVal);
     if (typeVal !== "all") res = res.filter((q) => q.type === typeVal);
@@ -462,7 +1083,6 @@
     });
   }
 
-  // Mistakes Notebook
   function openMistakes() {
     switchView("mistakes");
     renderMistakesList();
@@ -491,33 +1111,36 @@
     });
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
+  // ==================== EVENTS ====================
   function bindEvents() {
     $("nav-home-brand").addEventListener("click", () => switchView("home"));
     $("nav-home").addEventListener("click", () => switchView("home"));
+    $("nav-compete").addEventListener("click", () => {
+      switchView("compete");
+      $("compete-setup").classList.remove("hidden");
+      $("compete-arena").classList.add("hidden");
+      $("compete-result").classList.add("hidden");
+    });
     $("nav-explorer").addEventListener("click", openExplorer);
     $("nav-mistakes").addEventListener("click", openMistakes);
 
     $("btn-quick-10").addEventListener("click", () =>
-      startCustomQuiz({ count: 10, qtype: "all", testament: "all" })
+      startCustomQuiz({ count: 10, qtype: "all", testament: "all", level: "auto" })
     );
-    $("btn-random-25").addEventListener("click", () =>
-      startCustomQuiz({ count: 25, qtype: "all", testament: "all" })
-    );
+    $("btn-open-compete").addEventListener("click", () => {
+      switchView("compete");
+      $("compete-setup").classList.remove("hidden");
+      $("compete-arena").classList.add("hidden");
+      $("compete-result").classList.add("hidden");
+    });
     $("btn-open-explorer").addEventListener("click", openExplorer);
 
     $("btn-start-custom").addEventListener("click", () => {
+      const level = $("select-level").value;
       const count = parseInt($("select-count").value, 10) || 20;
       const qtype = $("select-qtype").value;
       const testament = $("select-testament").value;
-      startCustomQuiz({ count, qtype, testament });
+      startCustomQuiz({ count, qtype, testament, level });
     });
 
     $("btn-quit-quiz").addEventListener("click", () => switchView("home"));
@@ -529,20 +1152,50 @@
       if (!cfg) {
         switchView("home");
       } else if (cfg.mode === "category") {
-        startQuizFromCategory(cfg.catId, cfg.count);
+        startQuizFromCategory(cfg.catId, cfg.count, cfg.level);
       } else if (cfg.mode === "custom") {
         startCustomQuiz(cfg);
       } else {
-        startCustomQuiz({ count: 20, qtype: "all", testament: "all" });
+        startCustomQuiz({ count: 20, qtype: "all", testament: "all", level: "auto" });
       }
     });
     $("btn-review-round-mistakes").addEventListener("click", () => {
       if (state.quiz.roundMistakes.length > 0) {
-        launchQuiz(shuffleArray(state.quiz.roundMistakes), { mode: "mistakes" });
+        launchFixedQuiz(shuffleArray(state.quiz.roundMistakes), { mode: "mistakes" });
       }
     });
 
+    // Virtual Host controls (Quiz)
+    $("btn-read-quiz").addEventListener("click", () => {
+      const q = state.quiz.questions[state.quiz.index];
+      speakQuestion(q, "quiz");
+    });
+    $("btn-listen-quiz").addEventListener("click", () => startListening("quiz"));
+    $("toggle-tts-quiz").addEventListener("change", (e) => {
+      if (!e.target.checked) stopSpeech();
+    });
+
+    // Competition controls
+    $("comp-team-count").addEventListener("change", renderTeamNameInputs);
+    $("btn-start-compete").addEventListener("click", startCompetition);
+    $("btn-quit-compete").addEventListener("click", finishCompetition);
+    $("btn-next-comp").addEventListener("click", nextCompeteQuestion);
+    $("btn-compete-again").addEventListener("click", () => {
+      $("compete-result").classList.add("hidden");
+      $("compete-setup").classList.remove("hidden");
+    });
+    $("btn-compete-home").addEventListener("click", () => switchView("home"));
+
+    $("btn-read-comp").addEventListener("click", () => {
+      speakQuestion(state.compete.currentQ, "compete");
+    });
+    $("btn-listen-comp").addEventListener("click", () => startListening("compete"));
+    $("toggle-tts-comp").addEventListener("change", (e) => {
+      if (!e.target.checked) stopSpeech();
+    });
+
     // Explorer filters
+    $("exp-level").addEventListener("change", applyExplorerFilters);
     $("exp-cat").addEventListener("change", applyExplorerFilters);
     $("exp-book").addEventListener("change", applyExplorerFilters);
     $("exp-type").addEventListener("change", applyExplorerFilters);
@@ -568,13 +1221,13 @@
         return;
       }
       const picked = shuffleArray(filtered).slice(0, Math.min(20, filtered.length));
-      launchQuiz(picked, { mode: "filtered" });
+      launchFixedQuiz(picked, { mode: "filtered" });
     });
 
     // Mistakes toolbar
     $("btn-start-mistakes-quiz").addEventListener("click", () => {
       if (state.mistakes.length > 0) {
-        launchQuiz(shuffleArray(state.mistakes), { mode: "mistakes" });
+        launchFixedQuiz(shuffleArray(state.mistakes), { mode: "mistakes" });
       }
     });
     $("btn-clear-mistakes").addEventListener("click", () => {
@@ -585,23 +1238,34 @@
       }
     });
 
-    // Keyboard shortcuts in Quiz Arena
+    // Keyboard shortcuts
     document.addEventListener("keydown", (e) => {
-      if (!$("view-quiz").classList.contains("active")) return;
       const keyMap = { "1": 0, "2": 1, "3": 2, "4": 3, a: 0, b: 1, c: 2, d: 3 };
       const k = e.key.toLowerCase();
-      if (!state.quiz.answered && k in keyMap) {
-        e.preventDefault();
-        handleSelectOption(keyMap[k]);
-      } else if (state.quiz.answered && (e.key === "Enter" || e.key === " ")) {
-        e.preventDefault();
-        nextQuestion();
+
+      if ($("view-quiz").classList.contains("active")) {
+        if (!state.quiz.answered && k in keyMap) {
+          e.preventDefault();
+          handleSelectOption(keyMap[k]);
+        } else if (state.quiz.answered && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          nextQuestion();
+        }
+      } else if ($("view-compete").classList.contains("active") && state.compete.active) {
+        if (!state.compete.answered && k in keyMap) {
+          e.preventDefault();
+          handleCompeteAnswer(keyMap[k]);
+        } else if (state.compete.answered && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          nextCompeteQuestion();
+        }
       }
     });
   }
 
   async function init() {
     bindEvents();
+    renderTeamNameInputs();
     updateMistakesBadge();
     try {
       const res = await fetch("data/manifest.json");

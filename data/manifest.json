@@ -3,18 +3,24 @@
   "version": "和合本 (繁體字 CUV)",
   "totalQuestions": 10000,
   "typeCounts": {
-    "speaker": 152,
-    "fill": 4000,
-    "next": 2648,
-    "book": 2000,
+    "basic": 55,
+    "speaker": 224,
+    "fill": 4200,
+    "next": 2421,
+    "book": 1900,
     "match": 1200
+  },
+  "levelCounts": {
+    "easy": 2299,
+    "hard": 4095,
+    "medium": 3606
   },
   "categories": [
     {
       "id": "pentateuch",
       "name": "摩西五經",
       "desc": "創世記 – 申命記",
-      "count": 1875,
+      "count": 1961,
       "file": "data/pentateuch.json",
       "booksCount": 5
     },
@@ -22,7 +28,7 @@
       "id": "history",
       "name": "舊約歷史書",
       "desc": "約書亞記 – 以斯帖記",
-      "count": 2257,
+      "count": 1881,
       "file": "data/history.json",
       "booksCount": 12
     },
@@ -30,7 +36,7 @@
       "id": "wisdom",
       "name": "詩歌智慧書",
       "desc": "約伯記 – 雅歌",
-      "count": 1518,
+      "count": 1463,
       "file": "data/wisdom.json",
       "booksCount": 5
     },
@@ -38,7 +44,7 @@
       "id": "prophets",
       "name": "大小先知書",
       "desc": "以賽亞書 – 瑪拉基書",
-      "count": 1760,
+      "count": 1449,
       "file": "data/prophets.json",
       "booksCount": 17
     },
@@ -46,7 +52,7 @@
       "id": "gospels",
       "name": "四福音書",
       "desc": "馬太福音 – 約翰福音",
-      "count": 1191,
+      "count": 1878,
       "file": "data/gospels.json",
       "booksCount": 4
     },
@@ -54,7 +60,7 @@
       "id": "acts",
       "name": "使徒行傳",
       "desc": "初期教會與宣教旅程",
-      "count": 332,
+      "count": 467,
       "file": "data/acts.json",
       "booksCount": 1
     },
@@ -62,7 +68,7 @@
       "id": "epistles",
       "name": "保羅書信",
       "desc": "羅馬書 – 腓利門書",
-      "count": 684,
+      "count": 587,
       "file": "data/epistles.json",
       "booksCount": 13
     },
@@ -70,9 +76,9 @@
       "id": "general",
       "name": "普通書信與啟示錄",
       "desc": "希伯來書 – 啟示錄",
-      "count": 383,
+      "count": 314,
       "file": "data/general.json",
-      "booksCount": 8
+      "booksCount": 9
     }
   ]
 }

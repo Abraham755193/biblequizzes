@@ -2,7 +2,8 @@
 """
 Generate 10,000 authentic, verifiable 4-option multiple-choice Bible questions
 strictly from the Chinese Union Version (和合本 繁體字, ChiUn.json).
-Every question includes its exact Bible reference (聖經出處) and full verse text.
+Includes 3 difficulty levels: easy (低級), medium (中級), hard (高級),
+including curated foundational Bible trivia (e.g., Jesus's parents, birthplace).
 """
 
 import json
@@ -21,7 +22,6 @@ CHIUN_PATH = (
 )
 OUT_DIR = "/home/antigravity/Abraham755193/biblequizzes/data"
 
-# 66 canonical books: English name in ChiUn.json -> (Traditional Chinese, testament, category)
 BOOKS_META = {
     "Genesis": ("創世記", "舊約", "pentateuch"),
     "Exodus": ("出埃及記", "舊約", "pentateuch"),
@@ -102,7 +102,80 @@ CATEGORIES_INFO = [
     ("general", "普通書信與啟示錄", "希伯來書 – 啟示錄"),
 ]
 
-# Semantic term banks for high-quality Fill-in-the-Blank questions
+# Curated foundational / beginner-friendly Bible questions (all verified against ChiUn.json refs)
+# Format: (ref, question, [correct, d1, d2, d3])
+CURATED_EASY = [
+    ("馬太福音 1:18", "耶穌的母親叫什麼名字？", ["馬利亞", "撒拉", "利百加", "馬大"]),
+    ("馬太福音 1:16", "耶穌在世上的父親（馬利亞的丈夫）叫什麼名字？", ["約瑟", "彼得", "撒迦利亞", "亞伯拉罕"]),
+    ("馬太福音 2:1", "耶穌是在哪一個地方出生的？", ["伯利恆", "拿撒勒", "耶路撒冷", "迦百農"]),
+    ("馬太福音 2:23", "耶穌從小在哪一個城長大？", ["拿撒勒", "伯利恆", "大馬色", "耶利哥"]),
+    ("路加福音 2:7", "耶穌出生後，馬利亞用布包起來，把他放在哪裡？", ["馬槽裡", "王宮裡", "聖殿裡", "船艙裡"]),
+    ("馬太福音 2:11", "東方的博士看見小孩子耶穌和馬利亞，俯伏拜他，並獻上黃金、乳香和什麼？", ["沒藥", "白銀", "珍珠", "橄欖油"]),
+    ("馬太福音 3:13", "耶穌來到約旦河，為要受誰的洗？", ["約翰（施洗約翰）", "彼得", "摩西", "保羅"]),
+    ("馬太福音 3:16", "耶穌受洗從水裡上來時，神的靈彷彿什麼降在他身上？", ["鴿子", "老鷹", "獅子", "羔羊"]),
+    ("馬太福音 10:1", "耶穌總共選召了幾位使徒（門徒）？", ["十二個", "七個", "十個", "四十個"]),
+    ("約翰福音 2:11", "耶穌在加利利迦拿的婚宴上，行的頭一件神蹟是把水變成什麼？", ["酒", "油", "奶", "蜜"]),
+    ("馬太福音 14:21", "耶穌用五餅二魚，除了婦女和孩子，一共餵飽了多少人？", ["約五千人", "約五百人", "約一千人", "約七十人"]),
+    ("馬太福音 26:15", "哪一個門徒為了三十塊錢出賣了耶穌？", ["加略人猶大", "彼得", "多馬", "馬太"]),
+    ("馬太福音 26:75", "雞叫以前，哪一個門徒三次不認耶穌？", ["彼得", "約翰", "雅各", "安得烈"]),
+    ("約翰福音 19:17", "耶穌背著十字架出來，到了一個名叫什麼的地方（意思是髑髏地）？", ["各各他", "客西馬尼", "西乃山", "橄欖山"]),
+    ("哥林多前書 15:4", "耶穌被釘十字架埋葬後，照聖經所說第幾天復活了？", ["第三天", "第七天", "第四十天", "第二天"]),
+    ("約翰福音 3:16", "「神愛世人，甚至將他的獨生子賜給他們」出自哪一卷書？", ["約翰福音", "創世記", "詩篇", "啟示錄"]),
+    ("創世記 1:1", "聖經的第一卷書是什麼？", ["創世記", "出埃及記", "馬太福音", "詩篇"]),
+    ("創世記 1:31", "神看著一切所造的都甚好，神總共用了幾天創造天地萬物（第七日安息）？", ["六日", "三日", "十日", "四十日"]),
+    ("創世記 2:7", "耶和華神用地上的塵土造的第一個人叫什麼名字？", ["亞當", "挪亞", "亞伯拉罕", "大衛"]),
+    ("創世記 3:20", "亞當給他妻子起名叫什麼，因為她是眾生之母？", ["夏娃", "撒拉", "利百加", "路得"]),
+    ("創世記 4:8", "亞當的兩個兒子中，哪一位在田間殺了自己的弟弟亞伯？", ["該隱", "塞特", "以諾", "拉麥"]),
+    ("創世記 6:14", "神吩咐誰用歌斐木造一隻方舟，以躲避洪水？", ["挪亞", "亞伯拉罕", "摩西", "大衛"]),
+    ("創世記 8:11", "挪亞放出鴿子，到了晚上鴿子嘴裡叼著什麼葉子回來？", ["橄欖葉子", "無花果葉", "葡萄葉", "香柏木葉"]),
+    ("創世記 9:13", "神在雲彩中放了什麼，作為與地立約不再用洪水毀滅的記號？", ["虹（彩虹）", "星辰", "閃電", "白雲"]),
+    ("創世記 15:5", "神應許亞伯拉罕，他的後裔將會像什麼一樣多？", ["天上的星", "樹上的葉", "河裡的魚", "山上的羊"]),
+    ("創世記 21:3", "亞伯拉罕和撒拉年老時所生的兒子叫什麼名字？", ["以撒", "雅各", "約瑟", "以實瑪利"]),
+    ("創世記 37:3", "以色列（雅各）最疼愛哪一個兒子，為他做了一件彩衣？", ["約瑟", "流便", "猶大", "便雅憫"]),
+    ("創世記 41:41", "約瑟解了法老的夢之後，被法老派去治理哪一個國家？", ["埃及全地", "巴比倫", "亞述", "波斯"]),
+    ("出埃及記 2:10", "誰在嬰兒時被放在蒲草箱裡，後來被法老的女兒收養並取名？", ["摩西", "亞倫", "約書亞", "撒母耳"]),
+    ("出埃及記 3:2", "摩西在何烈山看見荊棘被火燒著，卻沒有燒毀，是誰向他顯現？", ["耶和華的使者", "法老的軍隊", "巴蘭的驢", "大衛王"]),
+    ("出埃及記 14:21", "摩西向海伸杖，神使哪一片海的水分開，讓以色列人走乾地過去？", ["紅海", "加利利海", "死海", "地中海"]),
+    ("出埃及記 16:15", "以色列人在曠野沒有食物時，神從天降下像白霜一樣的食物叫什麼？", ["嗎哪", "無酵餅", "葡萄乾", "蜂蜜"]),
+    ("出埃及記 34:28", "神在西乃山頒布給摩西的誡命（十誡）一共有幾條？", ["十條", "十二條", "七條", "五條"]),
+    ("約書亞記 6:15", "約書亞帶領以色列人繞耶利哥城，第七日繞城幾次後城牆就倒塌了？", ["七次", "三次", "十次", "一次"]),
+    ("士師記 16:17", "大力士參孫告訴大利拉，他的力氣很大是因為從未做過什麼事？", ["剃頭（剃去頭髮）", "喝葡萄酒", "吃牛肉", "穿鎧甲"]),
+    ("撒母耳記上 17:49", "大衛只用機弦和一塊光滑的石子，就打死了哪一個非利士巨人？", ["歌利亞", "法老", "尼布甲尼撒", "掃羅"]),
+    ("撒母耳記上 16:13", "先知撒母耳用角裡的膏油膏立誰作以色列王，取代掃羅？", ["大衛", "所羅門", "約拿單", "押沙龍"]),
+    ("詩篇 23:1", "「耶和華是我的牧者，我必不致缺乏。」出自聖經哪一卷書？", ["詩篇", "箴言", "傳道書", "以賽亞書"]),
+    ("列王紀上 3:12", "所羅門王向神求什麼，神就賜給他空前絕後的聰明智慧？", ["智慧（能辨別是非的心）", "長壽", "巨額財富", "滅絕仇敵"]),
+    ("列王紀下 2:11", "哪一位先知被火車火馬接去，乘旋風升天了？", ["以利亞", "以賽亞", "耶利米", "撒母耳"]),
+    ("但以理書 6:22", "但以理因為堅持向神禱告被丟進獅子坑，神差誰來封住獅子的口？", ["神的使者", "但以理的僕人", "波斯士兵", "烏鴉"]),
+    ("約拿書 1:17", "先知約拿在大魚的腹中待了多久？", ["三日三夜", "七日七夜", "四十晝夜", "一日一夜"]),
+    ("馬太福音 5:9", "耶穌在登山寶訓中說：「使人和睦的人有福了！因為他們必稱為＿＿。」", ["神的兒子", "天國的王", "世上的鹽", "地上的光"]),
+    ("馬太福音 6:9", "耶穌教導門徒禱告（主禱文）的第一句稱呼是什麼？", ["我們在天上的父", "萬軍之耶和華", "以色列的大君王", "創造天地的主"]),
+    ("路加福音 10:33", "在耶穌講的比喻中，誰看見被強盜打傷的人就動了慈心、包紮並照顧他？", ["好撒瑪利亞人", "祭司", "利未人", "法利賽人"]),
+    ("路加福音 15:20", "在「浪子回頭」的比喻中，小兒子回家時，父親如何迎接他？", ["跑去抱著他的頸項，連連與他親嘴", "責備他不准進門", "要他先做三年苦工", "把門鎖起來"]),
+    ("路加福音 19:4", "稅吏撒該因為身量矮小，為了要看耶穌，爬上了什麼樹？", ["桑樹", "橄欖樹", "無花果樹", "松樹"]),
+    ("約翰福音 11:43", "耶穌大聲呼叫「拉撒路出來！」，已經死了幾天的拉撒路就從墳墓裡出來了？", ["四天", "一天", "七天", "十天"]),
+    ("約翰福音 14:6", "耶穌說：「我就是＿＿、真理、生命；若不藉著我，沒有人能到父那裡去。」", ["道路", "牧者", "活水", "光亮"]),
+    ("使徒行傳 2:4", "五旬節那天，門徒被什麼充滿，就按著賜給他們的口才說起別國的話來？", ["聖靈", "智慧", "勇氣", "喜樂"]),
+    ("使徒行傳 9:4", "掃羅（後來的保羅）往大馬色去逼迫信徒時，在路上聽見誰對他說話？", ["耶穌", "彼得", "摩西", "巴拿巴"]),
+    ("哥林多前書 13:4", "著名的「愛的真諦」中說：「愛是恆久忍耐，又有＿＿。」", ["恩慈", "智慧", "能力", "財富"]),
+    ("加拉太書 5:22", "聖靈所結的果子，就是仁愛、喜樂、和平、忍耐、恩慈、良善、信實、溫柔和什麼？", ["節制", "勇敢", "聰明", "謙卑"]),
+    ("腓立比書 4:13", "保羅說：「我靠著那加給我力量的，＿＿。」", ["凡事都能做", "必能得勝有餘", "永不感到疲乏", "可移山倒海"]),
+    ("啟示錄 22:21", "聖經新約的最後一卷書（也是整本聖經的最後一卷書）是哪一卷？", ["啟示錄", "猶大書", "使徒行傳", "創世記"]),
+]
+
+FAMOUS_EASY_BOOKS = {
+    "創世記", "出埃及記", "詩篇", "箴言",
+    "馬太福音", "馬可福音", "路加福音", "約翰福音", "使徒行傳",
+}
+
+EASY_TERMS = {
+    "耶穌", "神", "摩西", "大衛", "亞伯拉罕", "亞當", "夏娃", "挪亞", "約瑟",
+    "彼得", "保羅", "約翰", "馬利亞", "所羅門", "撒母耳", "但以理", "約拿",
+    "以利亞", "信心", "愛心", "盼望", "恩典", "平安", "喜樂", "禱告", "讚美",
+    "天國", "永生", "真理", "道路", "生命", "聖靈", "福音", "十字架", "復活",
+    "羔羊", "牧者", "嗎哪", "彩虹", "鴿子", "伯利恆", "拿撒勒", "耶路撒冷",
+    "埃及", "紅海", "約旦河", "聖殿", "十二", "七日", "三天", "第三日",
+}
+
 SEMANTIC_GROUPS = {
     "ot_people": [
         "亞當", "夏娃", "挪亞", "亞伯拉罕", "撒拉", "以撒", "利百加", "雅各",
@@ -143,7 +216,6 @@ SEMANTIC_GROUPS = {
     ],
 }
 
-# Flatten term -> group lookup (prefer longer terms first when matching)
 TERM_TO_GROUP = {}
 for g_name, terms in SEMANTIC_GROUPS.items():
     for t in terms:
@@ -155,11 +227,15 @@ CATEGORY_TO_BOOKS = defaultdict(list)
 for meta in BOOKS_META.values():
     CATEGORY_TO_BOOKS[meta[2]].append(meta[0])
 
+LEVEL_LABELS = {
+    "easy": "低級",
+    "medium": "中級",
+    "hard": "高級",
+}
+
 
 def clean_verse_text(raw: str) -> str:
-    # Remove spaces inserted between Chinese tokens in ChiUn.json
     text = re.sub(r"\s+", "", raw).strip()
-    # Balance unmatched opening/closing Chinese quotation marks
     if text.startswith("「") and "」" not in text:
         text = text[1:]
     if text.endswith("」") and "「" not in text:
@@ -168,7 +244,6 @@ def clean_verse_text(raw: str) -> str:
 
 
 def strip_notes(text: str) -> str:
-    # Remove musical/editorial notes like （細拉）
     return re.sub(r"（細拉）", "", text).strip()
 
 
@@ -181,24 +256,18 @@ def build_fill_question(v_obj, rng: random.Random):
     if len(text) < 12 or len(text) > 75 or has_translator_note(text):
         return None
 
-    # Find candidate terms that appear exactly once in the verse
     candidates = []
     for term in SORTED_TERMS:
         if len(term) < 2:
             continue
-        cnt = text.count(term)
-        if cnt == 1:
-            # Avoid blanking if it's part of a longer word like 耶路撒冷 vs 耶路
-            idx = text.index(term)
-            # Ensure term is not at the very start followed by 說： (handled by speaker)
-            candidates.append((term, idx))
+        if text.count(term) == 1:
+            candidates.append(term)
 
     if not candidates:
         return None
 
-    # Prefer theological / symbol / place / people terms
     rng.shuffle(candidates)
-    term, _ = candidates[0]
+    term = candidates[0]
     group = TERM_TO_GROUP[term]
     pool = [
         t for t in SEMANTIC_GROUPS[group]
@@ -211,14 +280,23 @@ def build_fill_question(v_obj, rng: random.Random):
     masked = text.replace(term, "（　　）", 1)
     options = [term] + distractors
     rng.shuffle(options)
-    ans_idx = options.index(term)
+
+    # Determine difficulty level
+    if v_obj["book"] in FAMOUS_EASY_BOOKS and term in EASY_TERMS and len(text) <= 44:
+        level = "easy"
+    elif len(text) <= 52 and (v_obj["book"] in FAMOUS_EASY_BOOKS or term in EASY_TERMS):
+        level = "medium"
+    else:
+        level = "hard"
 
     return {
         "type": "fill",
         "typeLabel": "經文填空",
+        "level": level,
+        "levelLabel": LEVEL_LABELS[level],
         "q": f"請根據和合本聖經選出最適合填入空格的詞語：\n「{masked}」",
         "opts": options,
-        "ans": ans_idx,
+        "ans": options.index(term),
     }
 
 
@@ -227,7 +305,6 @@ def build_speaker_question(v_obj, rng: random.Random):
     if len(text) < 14 or len(text) > 80 or has_translator_note(text):
         return None
 
-    # Pattern 1: "耶和華對摩西說：" or "耶穌對門徒說："
     m = re.match(r"^(耶和華|神|耶穌)對([\u4e00-\u9fff]{2,4})說[：:](.+)$", text)
     if m:
         subject, target, rest = m.group(1), m.group(2), m.group(3)
@@ -238,15 +315,17 @@ def build_speaker_question(v_obj, rng: random.Random):
                 distractors = rng.sample(pool, 3)
                 options = [target] + distractors
                 rng.shuffle(options)
+                level = "easy" if (v_obj["book"] in FAMOUS_EASY_BOOKS and target in EASY_TERMS and len(text) <= 45) else "medium"
                 return {
                     "type": "speaker",
                     "typeLabel": "人物對話",
+                    "level": level,
+                    "levelLabel": LEVEL_LABELS[level],
                     "q": f"在以下和合本經文中，{subject}是對誰說話？\n「{subject}對（　　）說：{rest}」",
                     "opts": options,
                     "ans": options.index(target),
                 }
 
-    # Pattern 2: "<Person>說：..." or "<Person>回答說：..."
     m2 = re.match(r"^([\u4e00-\u9fff]{2,4})(?:回答)?說[：:](.+)$", text)
     if m2:
         speaker, rest = m2.group(1), m2.group(2)
@@ -257,9 +336,12 @@ def build_speaker_question(v_obj, rng: random.Random):
                 distractors = rng.sample(pool, 3)
                 options = [speaker] + distractors
                 rng.shuffle(options)
+                level = "easy" if (v_obj["book"] in FAMOUS_EASY_BOOKS and speaker in EASY_TERMS and len(text) <= 45) else "medium"
                 return {
                     "type": "speaker",
                     "typeLabel": "人物對話",
+                    "level": level,
+                    "levelLabel": LEVEL_LABELS[level],
                     "q": f"在以下和合本經文中，說這段話的人是誰？\n「（　　）說：{rest}」",
                     "opts": options,
                     "ans": options.index(speaker),
@@ -271,18 +353,15 @@ def build_speaker_question(v_obj, rng: random.Random):
 def extract_clause_pair(text: str):
     if len(text) < 18 or len(text) > 72 or has_translator_note(text):
         return None
-    # Split on first major middle punctuation
     parts = re.split(r"([，；：])", text, maxsplit=1)
     if len(parts) < 3:
         return None
     prefix = parts[0] + parts[1]
     suffix = parts[2].strip()
-    # Clean trailing punctuation for options or keep natural ending
     if len(prefix) < 9 or len(prefix) > 36:
         return None
     if len(suffix) < 8 or len(suffix) > 28:
         return None
-    # Avoid generic prefixes
     if prefix.startswith(("這就是", "以下是", "那時，", "於是", "所以，", "因為")):
         return None
     return prefix, suffix
@@ -299,7 +378,6 @@ def build_next_question(v_obj, clause_pool_by_cat, rng: random.Random):
     if len(pool) < 20:
         return None
 
-    # Sample distractors of similar length
     target_len = len(suffix)
     distractors = []
     attempts = 0
@@ -316,9 +394,18 @@ def build_next_question(v_obj, clause_pool_by_cat, rng: random.Random):
 
     options = [suffix] + distractors
     rng.shuffle(options)
+    if v_obj["book"] in FAMOUS_EASY_BOOKS and len(text) <= 36:
+        level = "medium"
+    elif len(text) <= 48:
+        level = "medium"
+    else:
+        level = "hard"
+
     return {
         "type": "next",
         "typeLabel": "經文接龍",
+        "level": level,
+        "levelLabel": LEVEL_LABELS[level],
         "q": f"請接續這段和合本聖經的下一句：\n「{prefix}＿＿＿＿＿＿」",
         "opts": options,
         "ans": options.index(suffix),
@@ -328,7 +415,6 @@ def build_next_question(v_obj, clause_pool_by_cat, rng: random.Random):
 def is_distinctive_for_book(text: str) -> bool:
     if len(text) < 20 or len(text) > 65 or has_translator_note(text):
         return False
-    # Skip repetitive genealogy / census / ritual measurements
     bad_markers = ["生", "歲數", "一百", "二百", "三百", "四百", "五百", "肘", "舍客勒", "第", "族"]
     if any(m in text for m in bad_markers[:8]) and ("生" in text or "歲" in text):
         return False
@@ -342,7 +428,6 @@ def build_book_question(v_obj, rng: random.Random):
     if not is_distinctive_for_book(text):
         return None
     book_zh = v_obj["book"]
-    # Don't give away the book name inside the verse
     if book_zh.rstrip("記書篇傳") in text and len(book_zh) >= 3:
         return None
 
@@ -358,9 +443,12 @@ def build_book_question(v_obj, rng: random.Random):
 
     options = [book_zh] + distractors
     rng.shuffle(options)
+    level = "medium" if v_obj["book"] in FAMOUS_EASY_BOOKS and any(t in text for t in EASY_TERMS) else "hard"
     return {
         "type": "book",
         "typeLabel": "書卷出處",
+        "level": level,
+        "levelLabel": LEVEL_LABELS[level],
         "q": f"請問以下這段和合本經文出自哪一卷書？\n「{text}」",
         "opts": options,
         "ans": options.index(book_zh),
@@ -392,6 +480,8 @@ def build_verse_match_question(v_obj, verses_by_book, rng: random.Random):
     return {
         "type": "match",
         "typeLabel": "經文辨識",
+        "level": "hard",
+        "levelLabel": LEVEL_LABELS["hard"],
         "q": f"下列哪一句和合本經文出自《{book_zh}》？",
         "opts": options,
         "ans": options.index(text),
@@ -404,6 +494,7 @@ def main():
         raw_data = json.load(f)
 
     all_verses = []
+    ref_lookup = {}
     clause_pool_by_cat = defaultdict(list)
     verses_by_book = defaultdict(list)
 
@@ -416,16 +507,18 @@ def main():
                 cleaned = clean_verse_text(v["text"])
                 if not cleaned:
                     continue
+                ref = f"{book_zh} {ch_num}:{v_num}"
                 v_obj = {
                     "book": book_zh,
                     "testament": testament,
                     "cat": cat,
                     "ch": ch_num,
                     "v": v_num,
-                    "ref": f"{book_zh} {ch_num}:{v_num}",
+                    "ref": ref,
                     "text": cleaned,
                 }
                 all_verses.append(v_obj)
+                ref_lookup[ref] = v_obj
                 if is_distinctive_for_book(strip_notes(cleaned)) and len(cleaned) <= 50:
                     verses_by_book[book_zh].append(v_obj)
                 pair = extract_clause_pair(strip_notes(cleaned))
@@ -434,18 +527,81 @@ def main():
 
     print(f"Loaded {len(all_verses)} verses across {len(raw_data['books'])} books.")
 
-    # Shuffle verses deterministically so we sample evenly across the Bible
-    shuffled = list(all_verses)
-    rng.shuffle(shuffled)
-
-    # Target quotas per question type to ensure great variety totaling 10,000
-    # fill: ~3,800, next: ~2,700, book: ~2,000, speaker: ~600, match: ~900
     questions_by_cat = defaultdict(list)
     type_counts = defaultdict(int)
+    level_counts = defaultdict(int)
     used_refs = set()
     total_generated = 0
 
-    # Pass 1: Prioritize speaker questions (rarer) and fill questions
+    # 1. Insert curated beginner-friendly Bible questions first (all marked level='easy')
+    for ref, q_text, raw_opts in CURATED_EASY:
+        v_obj = ref_lookup[ref]
+        correct_ans = raw_opts[0]
+        opts = list(raw_opts)
+        rng.shuffle(opts)
+        ans_idx = opts.index(correct_ans)
+        assert len(opts) == 4 and len(set(opts)) == 4
+
+        total_generated += 1
+        used_refs.add(ref)
+        type_counts["basic"] += 1
+        level_counts["easy"] += 1
+
+        questions_by_cat[v_obj["cat"]].append({
+            "id": total_generated,
+            "cat": v_obj["cat"],
+            "testament": v_obj["testament"],
+            "book": v_obj["book"],
+            "ref": ref,
+            "verseText": v_obj["text"],
+            "type": "basic",
+            "typeLabel": "聖經常識",
+            "level": "easy",
+            "levelLabel": LEVEL_LABELS["easy"],
+            "q": q_text,
+            "opts": opts,
+            "ans": ans_idx,
+        })
+
+    # 2. Shuffle verses and prioritize easy/medium/hard balance across the remaining questions
+    shuffled = list(all_verses)
+    rng.shuffle(shuffled)
+
+    # First pass: prioritize easy fill/speaker questions so 'easy' tier has plenty of questions (~2,000+)
+    for v_obj in shuffled:
+        if total_generated >= TARGET_TOTAL:
+            break
+        if v_obj["ref"] in used_refs:
+            continue
+
+        q_data = None
+        if v_obj["book"] in FAMOUS_EASY_BOOKS:
+            q_data = build_speaker_question(v_obj, rng) or build_fill_question(v_obj, rng)
+
+        if q_data is not None and q_data["level"] == "easy":
+            opts = q_data["opts"]
+            assert len(opts) == 4 and len(set(opts)) == 4
+            total_generated += 1
+            used_refs.add(v_obj["ref"])
+            type_counts[q_data["type"]] += 1
+            level_counts[q_data["level"]] += 1
+            questions_by_cat[v_obj["cat"]].append({
+                "id": total_generated,
+                "cat": v_obj["cat"],
+                "testament": v_obj["testament"],
+                "book": v_obj["book"],
+                "ref": v_obj["ref"],
+                "verseText": v_obj["text"],
+                "type": q_data["type"],
+                "typeLabel": q_data["typeLabel"],
+                "level": q_data["level"],
+                "levelLabel": q_data["levelLabel"],
+                "q": q_data["q"],
+                "opts": opts,
+                "ans": q_data["ans"],
+            })
+
+    # Second pass: balanced fill / next / speaker / book / match
     for v_obj in shuffled:
         if total_generated >= TARGET_TOTAL:
             break
@@ -455,30 +611,23 @@ def main():
         q_data = None
         if type_counts["speaker"] < 700:
             q_data = build_speaker_question(v_obj, rng)
-
-        if q_data is None and type_counts["fill"] < 4000:
+        if q_data is None and type_counts["fill"] < 4200:
             q_data = build_fill_question(v_obj, rng)
-
-        if q_data is None and type_counts["next"] < 2800:
+        if q_data is None and type_counts["next"] < 2700:
             q_data = build_next_question(v_obj, clause_pool_by_cat, rng)
-
-        if q_data is None and type_counts["book"] < 2000:
+        if q_data is None and type_counts["book"] < 1900:
             q_data = build_book_question(v_obj, rng)
-
         if q_data is None and type_counts["match"] < 1200:
             q_data = build_verse_match_question(v_obj, verses_by_book, rng)
 
         if q_data is not None:
-            # Strict validation
             opts = q_data["opts"]
-            assert len(opts) == 4 and len(set(opts)) == 4, f"Duplicate opts in {v_obj['ref']}"
-            assert 0 <= q_data["ans"] < 4
-
+            assert len(opts) == 4 and len(set(opts)) == 4
             total_generated += 1
             used_refs.add(v_obj["ref"])
             type_counts[q_data["type"]] += 1
-
-            record = {
+            level_counts[q_data["level"]] += 1
+            questions_by_cat[v_obj["cat"]].append({
                 "id": total_generated,
                 "cat": v_obj["cat"],
                 "testament": v_obj["testament"],
@@ -487,13 +636,14 @@ def main():
                 "verseText": v_obj["text"],
                 "type": q_data["type"],
                 "typeLabel": q_data["typeLabel"],
+                "level": q_data["level"],
+                "levelLabel": q_data["levelLabel"],
                 "q": q_data["q"],
                 "opts": opts,
                 "ans": q_data["ans"],
-            }
-            questions_by_cat[v_obj["cat"]].append(record)
+            })
 
-    # Pass 2: If still under 10,000, fill remaining with any valid question type
+    # Pass 3: fill any remainder to exactly 10,000
     if total_generated < TARGET_TOTAL:
         for v_obj in shuffled:
             if total_generated >= TARGET_TOTAL:
@@ -512,6 +662,7 @@ def main():
                 total_generated += 1
                 used_refs.add(v_obj["ref"])
                 type_counts[q_data["type"]] += 1
+                level_counts[q_data["level"]] += 1
                 questions_by_cat[v_obj["cat"]].append({
                     "id": total_generated,
                     "cat": v_obj["cat"],
@@ -521,6 +672,8 @@ def main():
                     "verseText": v_obj["text"],
                     "type": q_data["type"],
                     "typeLabel": q_data["typeLabel"],
+                    "level": q_data["level"],
+                    "levelLabel": q_data["levelLabel"],
                     "q": q_data["q"],
                     "opts": opts,
                     "ans": q_data["ans"],
@@ -534,12 +687,12 @@ def main():
         "version": "和合本 (繁體字 CUV)",
         "totalQuestions": total_generated,
         "typeCounts": dict(type_counts),
+        "levelCounts": dict(level_counts),
         "categories": [],
     }
 
     for cat_id, cat_name, cat_desc in CATEGORIES_INFO:
         cat_qs = questions_by_cat[cat_id]
-        # Sort by canonical book order & id for neat browsing, or keep mixed
         out_path = os.path.join(OUT_DIR, f"{cat_id}.json")
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(cat_qs, f, ensure_ascii=False, separators=(",", ":"))
@@ -552,13 +705,14 @@ def main():
             "file": f"data/{cat_id}.json",
             "booksCount": len(books_in_cat),
         })
-        print(f"  {cat_id:12s} ({cat_name}): {len(cat_qs):5d} questions -> {out_path}")
+        print(f"  {cat_id:12s} ({cat_name}): {len(cat_qs):5d} questions")
 
     with open(os.path.join(OUT_DIR, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
 
     print(f"\nSuccessfully generated {total_generated} verified CUV questions!")
     print("Type distribution:", dict(type_counts))
+    print("Level distribution:", dict(level_counts))
 
 
 if __name__ == "__main__":
