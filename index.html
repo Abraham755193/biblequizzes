@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>聖經小學堂 — 一萬題和合本聖經四選一題庫</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232B5B4E'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='36' fill='%23FFFDF7'%3E✝%3C/text%3E%3C/svg%3E" />
-  <meta name="description" content="收錄一萬題嚴謹出自《聖經和合本》的四選一選擇題，支援低中高三級難度（自選或自動分級）、多組計時競賽模式與虛擬主持人語音讀題聽答案功能。" />
+  <meta name="description" content="收錄一萬題嚴謹出自《聖經和合本》的四選一選擇題，支援初中高三級難度（自選或自動分級）、多組計時競賽模式與虛擬主持人語音讀題聽答案功能。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -41,7 +41,7 @@
           <p class="hero-kicker">Chinese Union Version · 聖經和合本（繁體）</p>
           <h1 id="hero-heading">探索聖經真理的一萬道試煉</h1>
           <p class="hero-desc">
-            全站 <strong>10,000 題</strong> 皆嚴謹取自《聖經和合本》66 卷書，提供<strong>低、中、高三級難度</strong>（支援自選與自動分級）、<strong>小組計時競賽</strong>與<strong>虛擬主持人語音讀題・聽答案</strong>，每題皆附確切聖經出處。
+            全站 <strong>10,000 題</strong> 皆嚴謹取自《聖經和合本》66 卷書，提供<strong>初、中、高三級難度</strong>（支援自選與自動分級）、<strong>小組計時競賽</strong>與<strong>虛擬主持人語音讀題・聽答案</strong>，每題皆附確切聖經出處。
           </p>
           <div class="hero-actions">
             <button type="button" class="btn btn-primary btn-lg" id="btn-quick-10">
@@ -78,14 +78,14 @@
       <section class="section-block" aria-labelledby="custom-setup-heading">
         <div class="section-header">
           <h2 id="custom-setup-heading">自訂分級測驗</h2>
-          <p class="section-sub">可自選「低 / 中 / 高」難度，或選擇「自動分級」依答題表現動態升降難度</p>
+          <p class="section-sub">可自選「初 / 中 / 高」難度，或選擇「自動分級」依答題表現動態升降難度</p>
         </div>
         <div class="setup-bar setup-bar-5">
           <div class="setup-group">
             <label for="select-level">難度分級</label>
             <select id="select-level" class="form-select">
               <option value="auto" selected>自動分級（動態升降）</option>
-              <option value="easy">低級（入門常識）</option>
+              <option value="easy">初級（入門常識）</option>
               <option value="medium">中級（經文進階）</option>
               <option value="hard">高級（深度挑戰）</option>
               <option value="all">全部混合</option>
@@ -162,7 +162,7 @@
         <button type="button" class="btn btn-ghost" id="btn-quit-quiz">← 返回大廳</button>
         <div class="quiz-meta">
           <span class="pill pill-cat" id="quiz-cat-label">分類</span>
-          <span class="pill pill-level" id="quiz-level-label">低級</span>
+          <span class="pill pill-level" id="quiz-level-label">初級</span>
           <span class="pill pill-type" id="quiz-type-label">題型</span>
           <span class="pill pill-progress" id="quiz-progress-text">第 1 / 10 題</span>
         </div>
@@ -302,7 +302,7 @@
           <div class="setup-group">
             <label for="comp-level">題目難度</label>
             <select id="comp-level" class="form-select">
-              <option value="easy" selected>低級（入門常識）</option>
+              <option value="easy" selected>初級（入門常識）</option>
               <option value="medium">中級（經文進階）</option>
               <option value="hard">高級（深度挑戰）</option>
               <option value="auto">自動分級（動態升降）</option>
@@ -347,7 +347,7 @@
           </div>
           <div class="compete-meta">
             <span class="qtimer-pill hidden" id="comp-qtimer-box">⏱ <strong id="comp-qtimer">15</strong> 秒</span>
-            <span class="pill pill-level" id="comp-q-level">低級</span>
+            <span class="pill pill-level" id="comp-q-level">初級</span>
             <span class="pill pill-type" id="comp-q-type">聖經常識</span>
             <span class="pill" id="comp-q-count">第 1 題</span>
           </div>
@@ -430,7 +430,7 @@
           <label for="exp-level">難度分級</label>
           <select id="exp-level" class="form-select">
             <option value="all">全部難度</option>
-            <option value="easy">低級（入門）</option>
+            <option value="easy">初級（入門）</option>
             <option value="medium">中級（進階）</option>
             <option value="hard">高級（挑戰）</option>
           </select>
@@ -498,7 +498,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p>聖經小學堂・全題庫 10,000 題皆出自《聖經和合本（繁體字）》公共領域文本</p>
-      <p class="footer-note">低中高分級｜小組計時競賽｜虛擬主持人語音互動｜題題標明出處</p>
+      <p class="footer-note">初中高分級｜小組計時競賽｜虛擬主持人語音互動｜題題標明出處</p>
     </div>
   </footer>
 

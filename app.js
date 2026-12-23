@@ -4,7 +4,7 @@
   const STORAGE_STATS_KEY = "bible_school_stats_v1";
   const STORAGE_MISTAKES_KEY = "bible_school_mistakes_v1";
   const OPTION_LETTERS = ["A", "B", "C", "D"];
-  const LEVEL_NAMES = { easy: "低級", medium: "中級", hard: "高級" };
+  const LEVEL_NAMES = { easy: "初級", medium: "中級", hard: "高級" };
   const PAGE_SIZE = 20;
 
   const state = {
@@ -685,7 +685,7 @@
         $("toggle-autonext-quiz").checked = $("home-auto-next").checked;
       }
       switchView("quiz");
-      renderCurrentQuestion("自動分級已啟動：由「低級」開始，連續答對將自動升級");
+      renderCurrentQuestion("自動分級已啟動：由「初級」開始，連續答對將自動升級");
     } else {
       let filtered = level === "all" ? pool : pool.filter((q) => q.level === level);
       if (filtered.length === 0) filtered = pool;
@@ -821,7 +821,7 @@
         } else if (stateObj.adaptiveLevel === "medium") {
           stateObj.adaptiveLevel = "easy";
           stateObj.adaptiveWrongStreak = 0;
-          msg = "💡 自動調整難度為「低級」穩固基礎";
+          msg = "💡 自動調整難度為「初級」穩固基礎";
         }
       }
     }

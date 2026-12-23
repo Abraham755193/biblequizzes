@@ -2,7 +2,7 @@
 """
 Generate 10,000 authentic, verifiable 4-option multiple-choice Bible questions
 strictly from the Chinese Union Version (和合本 繁體字, ChiUn.json).
-Includes 3 difficulty levels: easy (低級), medium (中級), hard (高級),
+Includes 3 difficulty levels: easy (初級), medium (中級), hard (高級),
 including curated foundational Bible trivia (e.g., Jesus's parents, birthplace).
 """
 
@@ -228,7 +228,7 @@ for meta in BOOKS_META.values():
     CATEGORY_TO_BOOKS[meta[2]].append(meta[0])
 
 LEVEL_LABELS = {
-    "easy": "低級",
+    "easy": "初級",
     "medium": "中級",
     "hard": "高級",
 }
