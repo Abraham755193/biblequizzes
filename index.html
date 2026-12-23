@@ -120,6 +120,17 @@
               <option value="新約">新約聖經（27 卷）</option>
             </select>
           </div>
+          <div class="setup-group">
+            <label for="select-q-timeout">每題作答限時</label>
+            <select id="select-q-timeout" class="form-select">
+              <option value="0">不限時</option>
+              <option value="10">10 秒（沒答算錯）</option>
+              <option value="15" selected>15 秒（沒答算錯）</option>
+              <option value="20">20 秒（沒答算錯）</option>
+              <option value="30">30 秒（沒答算錯）</option>
+              <option value="45">45 秒（沒答算錯）</option>
+            </select>
+          </div>
           <button type="button" class="btn btn-primary" id="btn-start-custom">
             開始自訂測驗
           </button>
@@ -146,6 +157,7 @@
           <span class="pill pill-progress" id="quiz-progress-text">第 1 / 10 題</span>
         </div>
         <div class="quiz-score-live">
+          <span class="qtimer-pill hidden" id="quiz-qtimer-box">⏱ <strong id="quiz-qtimer">15</strong> 秒</span>
           連勝 <strong id="quiz-streak">0</strong> ｜ 得分 <strong id="quiz-score">0</strong>
         </div>
       </div>
@@ -283,6 +295,16 @@
               <option value="all">全部混合</option>
             </select>
           </div>
+          <div class="setup-group">
+            <label for="comp-q-timeout">每題作答限時</label>
+            <select id="comp-q-timeout" class="form-select">
+              <option value="0">不限時</option>
+              <option value="10">10 秒（沒答算錯）</option>
+              <option value="15" selected>15 秒（沒答算錯）</option>
+              <option value="20">20 秒（沒答算錯）</option>
+              <option value="30">30 秒（沒答算錯）</option>
+            </select>
+          </div>
         </div>
 
         <div class="team-names-box">
@@ -293,7 +315,7 @@
         <div class="compete-setup-footer">
           <label class="host-toggle">
             <input type="checkbox" id="comp-auto-tts" checked />
-            <span>競賽時開啟虛擬主持人自動讀題</span>
+            <span>競賽時開啟虛擬主持人自動讀題（讀完自動聽答案）</span>
           </label>
           <button type="button" class="btn btn-primary btn-lg" id="btn-start-compete">
             開始計時競賽 →
@@ -306,10 +328,11 @@
         <div class="compete-header-bar">
           <button type="button" class="btn btn-ghost" id="btn-quit-compete">← 結束競賽</button>
           <div class="compete-timer-box" id="comp-timer-box">
-            <span class="timer-label">剩餘時間</span>
+            <span class="timer-label">總剩餘時間</span>
             <strong class="timer-value" id="comp-timer">02:00</strong>
           </div>
           <div class="compete-meta">
+            <span class="qtimer-pill hidden" id="comp-qtimer-box">⏱ <strong id="comp-qtimer">15</strong> 秒</span>
             <span class="pill pill-level" id="comp-q-level">低級</span>
             <span class="pill pill-type" id="comp-q-type">聖經常識</span>
             <span class="pill" id="comp-q-count">第 1 題</span>

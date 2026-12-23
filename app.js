@@ -29,6 +29,9 @@
       answered: false,
       roundMistakes: [],
       lastConfig: null,
+      qTimeout: 15,
+      qTimerId: null,
+      qTimeLeft: 0,
     },
     compete: {
       active: false,
@@ -46,6 +49,9 @@
       answered: false,
       timeLeft: 120,
       timerId: null,
+      qTimeout: 15,
+      qTimerId: null,
+      qTimeLeft: 0,
     },
     explorer: {
       filtered: [],
@@ -104,6 +110,8 @@
   function switchView(viewName) {
     stopSpeech();
     stopListening();
+    stopQuestionTimer("quiz");
+    stopQuestionTimer("compete");
     if (viewName !== "compete" && state.compete.timerId) {
       clearInterval(state.compete.timerId);
       state.compete.timerId = null;
@@ -167,12 +175,81 @@
       .replace(/"/g, "&quot;");
   }
 
-  // ==================== VIRTUAL HOST (TTS + STT) ====================
+  // ==================== VIRTUAL HOST (TTS + STT) & QUESTION TIMER ====================
   function cleanTextForSpeech(text) {
     return String(text)
+      .replace(/(\d+)\s*:\s*(\d+)/g, "$1章$2節")
       .replace(/（　+）/g, "空格")
       .replace(/＿+/g, "下一句是什麼")
       .replace(/[「」『』]/g, "");
+  }
+
+  function playWarningBeep() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      [0, 0.18].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.14, ctx.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.13);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + offset);
+        osc.stop(ctx.currentTime + offset + 0.14);
+      });
+    } catch (_) {}
+  }
+
+  function stopQuestionTimer(mode = "quiz") {
+    const target = mode === "compete" ? state.compete : state.quiz;
+    if (target.qTimerId) {
+      clearInterval(target.qTimerId);
+      target.qTimerId = null;
+    }
+    const box = mode === "compete" ? $("comp-qtimer-box") : $("quiz-qtimer-box");
+    box?.classList.remove("is-warning");
+  }
+
+  function startQuestionTimer(mode = "quiz", seconds = 0) {
+    stopQuestionTimer(mode);
+    const box = mode === "compete" ? $("comp-qtimer-box") : $("quiz-qtimer-box");
+    const numEl = mode === "compete" ? $("comp-qtimer") : $("quiz-qtimer");
+    if (!seconds || seconds <= 0) {
+      box?.classList.add("hidden");
+      return;
+    }
+    const target = mode === "compete" ? state.compete : state.quiz;
+    target.qTimeLeft = seconds;
+    if (numEl) numEl.textContent = String(seconds);
+    box?.classList.remove("hidden");
+    box?.classList.toggle("is-warning", seconds <= 5);
+
+    target.qTimerId = setInterval(() => {
+      if (target.answered || (mode === "compete" && !state.compete.active)) {
+        stopQuestionTimer(mode);
+        return;
+      }
+      target.qTimeLeft -= 1;
+      if (numEl) numEl.textContent = String(Math.max(0, target.qTimeLeft));
+      if (target.qTimeLeft === 5) {
+        box?.classList.add("is-warning");
+        playWarningBeep();
+        setHostStatus(mode, "⚠️ 剩餘 5 秒！請盡快作答！");
+      }
+      if (target.qTimeLeft <= 0) {
+        stopQuestionTimer(mode);
+        stopListening();
+        if (mode === "compete") {
+          handleCompeteAnswer(-1, true);
+        } else {
+          handleSelectOption(-1, true);
+        }
+      }
+    }, 1000);
   }
 
   function stopSpeech() {
@@ -183,9 +260,10 @@
     $("host-avatar-comp")?.classList.remove("is-speaking");
   }
 
-  function speakText(text, mode = "quiz") {
+  function speakText(text, mode = "quiz", onFinished = null) {
     if (!("speechSynthesis" in window)) {
       setHostStatus(mode, "此瀏覽器不支援語音朗讀功能。");
+      if (onFinished) onFinished();
       return;
     }
     window.speechSynthesis.cancel();
@@ -200,19 +278,37 @@
     if (zhVoice) utter.voice = zhVoice;
 
     const avatar = mode === "compete" ? $("host-avatar-comp") : $("host-avatar-quiz");
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      avatar?.classList.remove("is-speaking");
+      if (onFinished) onFinished();
+    };
+
     utter.onstart = () => avatar?.classList.add("is-speaking");
-    utter.onend = () => avatar?.classList.remove("is-speaking");
-    utter.onerror = () => avatar?.classList.remove("is-speaking");
+    utter.onend = done;
+    utter.onerror = done;
 
     window.speechSynthesis.speak(utter);
   }
 
-  function speakQuestion(q, mode = "quiz") {
+  function speakQuestion(q, mode = "quiz", autoListenAfter = false) {
     if (!q) return;
     const optsSpeech = q.opts
       .map((o, i) => `選項 ${OPTION_LETTERS[i]}，${o}`)
       .join("。");
-    speakText(`${q.q}。${optsSpeech}`, mode);
+    speakText(`${q.q}。${optsSpeech}`, mode, () => {
+      const target = mode === "compete" ? state.compete : state.quiz;
+      if (target.answered) return;
+      if (mode === "compete" && !state.compete.active) return;
+      if (target.qTimeout > 0 && !target.qTimerId) {
+        startQuestionTimer(mode, target.qTimeout);
+      }
+      if (autoListenAfter) {
+        startListening(mode);
+      }
+    });
   }
 
   function setHostStatus(mode, msg) {
@@ -363,7 +459,8 @@
       card.addEventListener("click", () => {
         const level = $("select-level").value || "auto";
         const count = parseInt($("select-count").value, 10) || 20;
-        startQuizFromCategory(cat.id, count, level);
+        const qTimeout = parseInt($("select-q-timeout")?.value ?? "15", 10);
+        startQuizFromCategory(cat.id, count, level, qTimeout);
       });
       grid.appendChild(card);
     }
@@ -390,17 +487,17 @@
     return null;
   }
 
-  async function startQuizFromCategory(catId, count = 20, level = "auto") {
+  async function startQuizFromCategory(catId, count = 20, level = "auto", qTimeout = 15) {
     showLoading(`正在準備「${getCatName(catId)}」題庫...`);
     try {
       const qs = await loadCategory(catId);
-      launchQuizWithPool(qs, { mode: "category", catId, count, level });
+      launchQuizWithPool(qs, { mode: "category", catId, count, level, qTimeout });
     } finally {
       hideLoading();
     }
   }
 
-  async function startCustomQuiz({ count, qtype, testament, level }) {
+  async function startCustomQuiz({ count, qtype, testament, level, qTimeout = 15 }) {
     const all = await loadAllCategories();
     let pool = all;
     if (qtype && qtype !== "all") {
@@ -413,12 +510,13 @@
       alert("找不到符合條件的題目，請調整篩選條件。");
       return;
     }
-    launchQuizWithPool(pool, { mode: "custom", count, qtype, testament, level });
+    launchQuizWithPool(pool, { mode: "custom", count, qtype, testament, level, qTimeout });
   }
 
   function launchQuizWithPool(pool, config) {
     const level = config.level || "auto";
     const count = config.count || 20;
+    const qTimeout = config.qTimeout ?? 15;
 
     if (level === "auto") {
       const pools = buildPools(pool);
@@ -443,6 +541,9 @@
         answered: false,
         roundMistakes: [],
         lastConfig: config,
+        qTimeout,
+        qTimerId: null,
+        qTimeLeft: 0,
       };
       switchView("quiz");
       renderCurrentQuestion("自動分級已啟動：由「低級」開始，連續答對將自動升級");
@@ -455,6 +556,7 @@
   }
 
   function launchFixedQuiz(questions, config) {
+    const qTimeout = config?.qTimeout ?? 15;
     state.quiz = {
       mode: "fixed",
       questions,
@@ -470,6 +572,9 @@
       answered: false,
       roundMistakes: [],
       lastConfig: config,
+      qTimeout,
+      qTimerId: null,
+      qTimeLeft: 0,
     };
     switchView("quiz");
     renderCurrentQuestion("");
@@ -530,7 +635,17 @@
     });
 
     if ($("toggle-tts-quiz")?.checked) {
-      speakQuestion(q, "quiz");
+      stopQuestionTimer("quiz");
+      if (state.quiz.qTimeout > 0) {
+        $("quiz-qtimer-box")?.classList.remove("hidden");
+        $("quiz-qtimer").textContent = String(state.quiz.qTimeout);
+      } else {
+        $("quiz-qtimer-box")?.classList.add("hidden");
+      }
+      setHostStatus("quiz", "🔊 虛擬主持人正在讀題，讀完後將自動開啟麥克風聽答案...");
+      speakQuestion(q, "quiz", true);
+    } else {
+      startQuestionTimer("quiz", state.quiz.qTimeout);
     }
   }
 
@@ -568,13 +683,14 @@
     return msg;
   }
 
-  function handleSelectOption(selectedIdx) {
+  function handleSelectOption(selectedIdx, isTimeout = false) {
     if (state.quiz.answered) return;
     state.quiz.answered = true;
+    stopQuestionTimer("quiz");
     stopListening();
 
     const q = state.quiz.questions[state.quiz.index];
-    const isCorrect = selectedIdx === q.ans;
+    const isCorrect = !isTimeout && selectedIdx === q.ans;
 
     state.stats.answered += 1;
     if (isCorrect) {
@@ -622,6 +738,9 @@
     if (isCorrect) {
       fbStatus.className = "feedback-header ok";
       fbStatus.textContent = "✓ 答對了！" + (adaptiveMsg ? `（${adaptiveMsg}）` : "");
+    } else if (isTimeout) {
+      fbStatus.className = "feedback-header bad";
+      fbStatus.textContent = `⏰ 作答時間到！算答錯，正確答案是 ${OPTION_LETTERS[q.ans]}. ${q.opts[q.ans]}`;
     } else {
       fbStatus.className = "feedback-header bad";
       fbStatus.textContent = `✗ 答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}. ${q.opts[q.ans]}`;
@@ -637,6 +756,8 @@
     if ($("toggle-tts-quiz")?.checked) {
       const announce = isCorrect
         ? `答對了！聖經出處是 ${q.ref}。`
+        : isTimeout
+        ? `作答時間到，算答錯。正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。聖經出處是 ${q.ref}。`
         : `答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。聖經出處是 ${q.ref}。`;
       speakText(announce, "quiz");
     }
@@ -725,6 +846,7 @@
     const duration = parseInt($("comp-duration").value, 10) || 120;
     const turnMode = $("comp-turn-mode").value;
     const levelMode = $("comp-level").value;
+    const qTimeout = parseInt($("comp-q-timeout")?.value ?? "15", 10);
     const autoTts = $("comp-auto-tts").checked;
     $("toggle-tts-comp").checked = autoTts;
 
@@ -752,6 +874,9 @@
       answered: false,
       timeLeft: duration,
       timerId: null,
+      qTimeout,
+      qTimerId: null,
+      qTimeLeft: 0,
     };
 
     $("compete-setup").classList.add("hidden");
@@ -857,17 +982,28 @@
     });
 
     if ($("toggle-tts-comp").checked) {
-      speakQuestion(q, "compete");
+      stopQuestionTimer("compete");
+      if (state.compete.qTimeout > 0) {
+        $("comp-qtimer-box")?.classList.remove("hidden");
+        $("comp-qtimer").textContent = String(state.compete.qTimeout);
+      } else {
+        $("comp-qtimer-box")?.classList.add("hidden");
+      }
+      setHostStatus("compete", "🔊 虛擬主持人正在讀題，讀完後將自動開啟麥克風聽答案...");
+      speakQuestion(q, "compete", true);
+    } else {
+      startQuestionTimer("compete", state.compete.qTimeout);
     }
   }
 
-  function handleCompeteAnswer(selectedIdx) {
+  function handleCompeteAnswer(selectedIdx, isTimeout = false) {
     if (!state.compete.active || state.compete.answered) return;
     state.compete.answered = true;
+    stopQuestionTimer("compete");
     stopListening();
 
     const q = state.compete.currentQ;
-    const isCorrect = selectedIdx === q.ans;
+    const isCorrect = !isTimeout && selectedIdx === q.ans;
     const team = state.compete.teams[state.compete.activeTeamIdx];
     team.attempts += 1;
     if (isCorrect) {
@@ -892,6 +1028,9 @@
     if (isCorrect) {
       fbStatus.className = "feedback-header ok";
       fbStatus.textContent = `✓ ${team.name} 答對了！加 1 分`;
+    } else if (isTimeout) {
+      fbStatus.className = "feedback-header bad";
+      fbStatus.textContent = `⏰ ${team.name} 作答時間到！算答錯，正確答案是 ${OPTION_LETTERS[q.ans]}. ${q.opts[q.ans]}`;
     } else {
       fbStatus.className = "feedback-header bad";
       fbStatus.textContent = `✗ ${team.name} 答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}. ${q.opts[q.ans]}`;
@@ -903,8 +1042,10 @@
 
     if ($("toggle-tts-comp").checked) {
       const announce = isCorrect
-        ? `${team.name}答對了！`
-        : `${team.name}答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。`;
+        ? `${team.name}答對了！聖經出處是 ${q.ref}。`
+        : isTimeout
+        ? `${team.name}作答時間到，算答錯。正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。聖經出處是 ${q.ref}。`
+        : `${team.name}答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。聖經出處是 ${q.ref}。`;
       speakText(announce, "compete");
     }
   }
@@ -921,6 +1062,7 @@
   }
 
   function finishCompetition() {
+    stopQuestionTimer("compete");
     if (state.compete.timerId) {
       clearInterval(state.compete.timerId);
       state.compete.timerId = null;
@@ -1124,9 +1266,10 @@
     $("nav-explorer").addEventListener("click", openExplorer);
     $("nav-mistakes").addEventListener("click", openMistakes);
 
-    $("btn-quick-10").addEventListener("click", () =>
-      startCustomQuiz({ count: 10, qtype: "all", testament: "all", level: "auto" })
-    );
+    $("btn-quick-10").addEventListener("click", () => {
+      const qTimeout = parseInt($("select-q-timeout")?.value ?? "15", 10);
+      startCustomQuiz({ count: 10, qtype: "all", testament: "all", level: "auto", qTimeout });
+    });
     $("btn-open-compete").addEventListener("click", () => {
       switchView("compete");
       $("compete-setup").classList.remove("hidden");
@@ -1140,7 +1283,8 @@
       const count = parseInt($("select-count").value, 10) || 20;
       const qtype = $("select-qtype").value;
       const testament = $("select-testament").value;
-      startCustomQuiz({ count, qtype, testament, level });
+      const qTimeout = parseInt($("select-q-timeout")?.value ?? "15", 10);
+      startCustomQuiz({ count, qtype, testament, level, qTimeout });
     });
 
     $("btn-quit-quiz").addEventListener("click", () => switchView("home"));
@@ -1152,11 +1296,11 @@
       if (!cfg) {
         switchView("home");
       } else if (cfg.mode === "category") {
-        startQuizFromCategory(cfg.catId, cfg.count, cfg.level);
+        startQuizFromCategory(cfg.catId, cfg.count, cfg.level, cfg.qTimeout);
       } else if (cfg.mode === "custom") {
         startCustomQuiz(cfg);
       } else {
-        startCustomQuiz({ count: 20, qtype: "all", testament: "all", level: "auto" });
+        startCustomQuiz({ count: 20, qtype: "all", testament: "all", level: "auto", qTimeout: 15 });
       }
     });
     $("btn-review-round-mistakes").addEventListener("click", () => {
