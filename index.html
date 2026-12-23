@@ -172,10 +172,14 @@
           <div class="host-avatar" id="host-avatar-quiz" aria-hidden="true">🎙️</div>
           <div>
             <div class="host-title">虛擬主持人・小雅</div>
-            <div class="host-status" id="host-status-quiz">可開啟語音讀題，或點擊麥克風說出答案（如：A、B、1、伯利恆）</div>
+            <div class="host-status" id="host-status-quiz">可說「1/2/3/4」、「第一個～第四個」、「A/B/C/D」或直接唸出答案</div>
           </div>
         </div>
         <div class="host-controls">
+          <label class="host-toggle">
+            <input type="checkbox" id="toggle-autonext-quiz" checked />
+            <span>答完自動下一題</span>
+          </label>
           <label class="host-toggle">
             <input type="checkbox" id="toggle-tts-quiz" />
             <span>自動讀題</span>
@@ -351,6 +355,10 @@
             </div>
           </div>
           <div class="host-controls">
+            <label class="host-toggle">
+              <input type="checkbox" id="toggle-autonext-comp" checked />
+              <span>答完自動下一題</span>
+            </label>
             <label class="host-toggle">
               <input type="checkbox" id="toggle-tts-comp" checked />
               <span>自動讀題</span>

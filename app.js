@@ -32,6 +32,7 @@
       qTimeout: 15,
       qTimerId: null,
       qTimeLeft: 0,
+      autoNextTimerId: null,
     },
     compete: {
       active: false,
@@ -52,6 +53,7 @@
       qTimeout: 15,
       qTimerId: null,
       qTimeLeft: 0,
+      autoNextTimerId: null,
     },
     explorer: {
       filtered: [],
@@ -112,6 +114,8 @@
     stopListening();
     stopQuestionTimer("quiz");
     stopQuestionTimer("compete");
+    stopAutoNext("quiz");
+    stopAutoNext("compete");
     if (viewName !== "compete" && state.compete.timerId) {
       clearInterval(state.compete.timerId);
       state.compete.timerId = null;
@@ -252,7 +256,18 @@
     }, 1000);
   }
 
+  let speechStartTimerId = null;
+  let speechEndTimerId = null;
+
   function stopSpeech() {
+    if (speechStartTimerId) {
+      clearTimeout(speechStartTimerId);
+      speechStartTimerId = null;
+    }
+    if (speechEndTimerId) {
+      clearTimeout(speechEndTimerId);
+      speechEndTimerId = null;
+    }
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -266,10 +281,12 @@
       if (onFinished) onFinished();
       return;
     }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(cleanTextForSpeech(text));
+    stopSpeech();
+    const cleaned = cleanTextForSpeech(text);
+    const utter = new SpeechSynthesisUtterance(cleaned);
     utter.lang = "zh-TW";
-    utter.rate = parseFloat($("select-tts-rate")?.value || "1") || 1;
+    const rate = parseFloat($("select-tts-rate")?.value || "1") || 1;
+    utter.rate = rate;
 
     const voices = window.speechSynthesis.getVoices();
     const zhVoice =
@@ -279,16 +296,41 @@
 
     const avatar = mode === "compete" ? $("host-avatar-comp") : $("host-avatar-quiz");
     let finished = false;
+    let started = false;
     const done = () => {
       if (finished) return;
       finished = true;
+      if (speechStartTimerId) {
+        clearTimeout(speechStartTimerId);
+        speechStartTimerId = null;
+      }
+      if (speechEndTimerId) {
+        clearTimeout(speechEndTimerId);
+        speechEndTimerId = null;
+      }
       avatar?.classList.remove("is-speaking");
       if (onFinished) onFinished();
     };
 
-    utter.onstart = () => avatar?.classList.add("is-speaking");
+    utter.onstart = () => {
+      started = true;
+      if (speechStartTimerId) {
+        clearTimeout(speechStartTimerId);
+        speechStartTimerId = null;
+      }
+      avatar?.classList.add("is-speaking");
+    };
     utter.onend = done;
     utter.onerror = done;
+
+    // Fallback if browser speechSynthesis never starts (e.g. muted/no TTS engine)
+    speechStartTimerId = setTimeout(() => {
+      if (!started) done();
+    }, 1000);
+
+    // Fallback max duration if onend never fires
+    const maxMs = Math.min(12000, Math.max(2200, Math.round((cleaned.length * 200) / rate)));
+    speechEndTimerId = setTimeout(done, maxMs);
 
     window.speechSynthesis.speak(utter);
   }
@@ -330,33 +372,87 @@
     if ($("btn-listen-comp")) $("btn-listen-comp").textContent = "🎤 聽答案";
   }
 
-  function matchSpokenAnswer(transcript, opts) {
-    const t = transcript.trim().toLowerCase();
-    // Direct letter or number cues
-    if (/\b[a]\b|選項a|選a|第一個|第一|甲|1號|^1$/.test(t)) return 0;
-    if (/\b[b]\b|選項b|選b|第二個|第二|乙|2號|^2$/.test(t)) return 1;
-    if (/\b[c]\b|選項c|選c|第三個|第三|丙|3號|^3$/.test(t)) return 2;
-    if (/\b[d]\b|選項d|選d|第四個|第四|丁|4號|^4$/.test(t)) return 3;
+  function stopAutoNext(mode = "quiz") {
+    const target = mode === "compete" ? state.compete : state.quiz;
+    if (target.autoNextTimerId) {
+      clearTimeout(target.autoNextTimerId);
+      target.autoNextTimerId = null;
+    }
+  }
 
-    // Fuzzy match against option text
-    for (let i = 0; i < opts.length; i++) {
-      const optClean = opts[i].replace(/[，。！？：「」\s]/g, "").toLowerCase();
-      const tClean = t.replace(/[，。！？：「」\s]/g, "");
-      if (tClean && (optClean.includes(tClean) || tClean.includes(optClean))) {
+  function scheduleAutoNext(mode = "quiz", delayMs = 1600) {
+    stopAutoNext(mode);
+    const target = mode === "compete" ? state.compete : state.quiz;
+    target.autoNextTimerId = setTimeout(() => {
+      target.autoNextTimerId = null;
+      if (mode === "compete") {
+        if (state.compete.active && state.compete.answered) {
+          nextCompeteQuestion();
+        }
+      } else {
+        if ($("view-quiz").classList.contains("active") && state.quiz.answered) {
+          nextQuestion();
+        }
+      }
+    }, delayMs);
+  }
+
+  function matchSpokenAnswer(transcript, opts) {
+    const raw = transcript.trim().toLowerCase();
+    const t = raw.replace(/[，。！？、：「」『』\s,.!?]/g, "");
+    if (!t) return -1;
+
+    // 1. Direct letters, Chinese homophones for A/B/C/D, numbers 1-4, and ordinal phrases
+    const cues = [
+      { idx: 0, re: /^(?:a|ei|欸|誒|诶|唉|甲|1|一|壹)$|選項[a1一]|選[a1一]|答案[a1一]|第[1一壹]個?|1號|一號/ },
+      { idx: 1, re: /^(?:b|逼|比|幣|鼻|彼|乙|2|二|兩|貳)$|選項[b2二]|選[b2二兩]|答案[b2二兩]|第[2二兩貳]個?|2號|二號/ },
+      { idx: 2, re: /^(?:c|西|吸|希|喜|悉|丙|3|三|參)$|選項[c3三]|選[c3三]|答案[c3三]|第[3三參]個?|3號|三號/ },
+      { idx: 3, re: /^(?:d|低|滴|弟|帝|丁|4|四|肆)$|選項[d4四]|選[d4四]|答案[d4四]|第[4四肆]個?|4號|四號/ },
+    ];
+    for (const c of cues) {
+      if (c.re.test(t)) return c.idx;
+    }
+
+    // 2. Exact / substring match against option text
+    const cleanOpts = opts.map((o) =>
+      o.replace(/[，。！？、：「」『』\s（()）]/g, "").toLowerCase()
+    );
+    for (let i = 0; i < cleanOpts.length; i++) {
+      if (cleanOpts[i] && (cleanOpts[i].includes(t) || (t.length >= 2 && t.includes(cleanOpts[i])))) {
         return i;
       }
     }
+
+    // 3. Character-overlap similarity for partial/noisy Chinese speech recognition
+    if (t.length >= 2) {
+      const tChars = new Set(t.split(""));
+      const scores = cleanOpts.map((opt) => {
+        if (!opt) return 0;
+        let overlap = 0;
+        for (const ch of tChars) {
+          if (opt.includes(ch)) overlap += 1;
+        }
+        return overlap / Math.min(opt.length, Math.max(t.length, 2));
+      });
+      const maxScore = Math.max(...scores);
+      const bestIdx = scores.indexOf(maxScore);
+      const tieCount = scores.filter((s) => s === maxScore).length;
+      if (maxScore >= 0.5 && tieCount === 1) {
+        return bestIdx;
+      }
+    }
+
     return -1;
   }
 
-  function startListening(mode = "quiz") {
+  function startListening(mode = "quiz", isRetry = false) {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       setHostStatus(mode, "此瀏覽器不支援語音辨識（建議使用 Chrome / Edge），請直接點選選項。");
       return;
     }
 
-    if (state.host.listeningMode === mode) {
+    if (!isRetry && state.host.listeningMode === mode) {
       stopListening();
       setHostStatus(mode, "已停止語音聆聽。");
       return;
@@ -367,8 +463,8 @@
 
     const rec = new SpeechRec();
     rec.lang = "zh-TW";
-    rec.interimResults = false;
-    rec.maxAlternatives = 3;
+    rec.interimResults = true;
+    rec.maxAlternatives = 5;
 
     state.host.recognition = rec;
     state.host.listeningMode = mode;
@@ -377,38 +473,60 @@
     const btn = mode === "compete" ? $("btn-listen-comp") : $("btn-listen-quiz");
     avatar?.classList.add("is-listening");
     if (btn) btn.textContent = "⏹ 停止聆聽";
-    setHostStatus(mode, "🎤 正在聆聽您的回答（請說 A、B、C、D 或答案內容）...");
+    setHostStatus(mode, "🎤 正在聆聽（請說 1/2/3/4、第一個～第四個、A/B/C/D 或答案內容）...");
 
     rec.onresult = (event) => {
-      const results = Array.from(event.results[0]).map((r) => r.transcript);
+      const target = mode === "compete" ? state.compete : state.quiz;
+      if (target.answered) {
+        stopListening();
+        return;
+      }
       const q = mode === "compete"
         ? state.compete.currentQ
         : state.quiz.questions[state.quiz.index];
-
       if (!q) return;
 
+      const lastResult = event.results[event.results.length - 1];
+      const candidates = Array.from(lastResult).map((r) => r.transcript);
+
       let matchedIdx = -1;
-      for (const transcript of results) {
+      let matchedText = candidates[0];
+      for (const transcript of candidates) {
         matchedIdx = matchSpokenAnswer(transcript, q.opts);
-        if (matchedIdx !== -1) break;
+        if (matchedIdx !== -1) {
+          matchedText = transcript;
+          break;
+        }
       }
 
-      const heard = results[0];
       if (matchedIdx !== -1) {
-        setHostStatus(mode, `✓ 聽到「${heard}」，已為您選擇 ${OPTION_LETTERS[matchedIdx]}`);
+        setHostStatus(mode, `✓ 聽到「${matchedText}」，已選擇 ${OPTION_LETTERS[matchedIdx]}`);
         stopListening();
         if (mode === "compete") {
           handleCompeteAnswer(matchedIdx);
         } else {
           handleSelectOption(matchedIdx);
         }
-      } else {
-        setHostStatus(mode, `聽到「${heard}」，無法辨識為選項 A–D，請再試一次或直接點擊。`);
+      } else if (lastResult.isFinal) {
+        setHostStatus(mode, `聽到「${candidates[0]}」，無法辨識，請說 1–4 或直接點選。`);
         stopListening();
+      } else {
+        setHostStatus(mode, `🎤 辨識中：「${candidates[0]}」...`);
       }
     };
 
     rec.onerror = (e) => {
+      const target = mode === "compete" ? state.compete : state.quiz;
+      if (e.error === "no-speech" && !target.answered && (target.qTimeout === 0 || target.qTimeLeft > 2)) {
+        stopListening();
+        setHostStatus(mode, "🎤 沒聽清楚，請繼續說出 1–4、A–D 或答案內容...");
+        setTimeout(() => {
+          if (!target.answered && (mode !== "compete" || state.compete.active)) {
+            startListening(mode, true);
+          }
+        }, 150);
+        return;
+      }
       setHostStatus(mode, `語音辨識未成功（${e.error === "not-allowed" ? "未授予麥克風權限" : e.error}），請直接點選選項。`);
       stopListening();
     };
@@ -753,17 +871,23 @@
     $("btn-next-question").textContent = isLast ? "查看成績結算 →" : "下一題 (Enter) →";
     $("quiz-feedback").classList.remove("hidden");
 
+    const autoNext = $("toggle-autonext-quiz")?.checked;
     if ($("toggle-tts-quiz")?.checked) {
       const announce = isCorrect
         ? `答對了！聖經出處是 ${q.ref}。`
         : isTimeout
         ? `作答時間到，算答錯。正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。聖經出處是 ${q.ref}。`
         : `答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。聖經出處是 ${q.ref}。`;
-      speakText(announce, "quiz");
+      speakText(announce, "quiz", () => {
+        if (autoNext) scheduleAutoNext("quiz", 600);
+      });
+    } else if (autoNext) {
+      scheduleAutoNext("quiz", 1400);
     }
   }
 
   function nextQuestion() {
+    stopAutoNext("quiz");
     stopSpeech();
     if (state.quiz.index < state.quiz.totalTarget - 1) {
       if (state.quiz.mode === "auto") {
@@ -1040,17 +1164,23 @@
     $("comp-feedback-verse").textContent = `「${q.verseText}」`;
     $("comp-feedback").classList.remove("hidden");
 
+    const autoNext = $("toggle-autonext-comp")?.checked;
     if ($("toggle-tts-comp").checked) {
       const announce = isCorrect
         ? `${team.name}答對了！聖經出處是 ${q.ref}。`
         : isTimeout
         ? `${team.name}作答時間到，算答錯。正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。聖經出處是 ${q.ref}。`
         : `${team.name}答錯了，正確答案是 ${OPTION_LETTERS[q.ans]}，${q.opts[q.ans]}。聖經出處是 ${q.ref}。`;
-      speakText(announce, "compete");
+      speakText(announce, "compete", () => {
+        if (autoNext) scheduleAutoNext("compete", 600);
+      });
+    } else if (autoNext) {
+      scheduleAutoNext("compete", 1400);
     }
   }
 
   function nextCompeteQuestion() {
+    stopAutoNext("compete");
     stopSpeech();
     if (!state.compete.active) return;
     if (state.compete.turnMode === "rotate") {
@@ -1062,6 +1192,7 @@
   }
 
   function finishCompetition() {
+    stopAutoNext("compete");
     stopQuestionTimer("compete");
     if (state.compete.timerId) {
       clearInterval(state.compete.timerId);
