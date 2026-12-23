@@ -302,9 +302,10 @@
           <div class="setup-group">
             <label for="comp-level">題目難度</label>
             <select id="comp-level" class="form-select">
-              <option value="easy" selected>初級（入門常識）</option>
-              <option value="medium">中級（經文進階）</option>
-              <option value="hard">高級（深度挑戰）</option>
+              <option value="ratio" selected>自訂難度比例（各組一致）</option>
+              <option value="easy">全部初級（入門常識）</option>
+              <option value="medium">全部中級（經文進階）</option>
+              <option value="hard">全部高級（深度挑戰）</option>
               <option value="auto">自動分級（動態升降）</option>
               <option value="all">全部混合</option>
             </select>
@@ -318,6 +319,34 @@
               <option value="20">20 秒（沒答算錯）</option>
               <option value="30">30 秒（沒答算錯）</option>
             </select>
+          </div>
+        </div>
+
+        <div class="comp-ratio-box" id="comp-ratio-box">
+          <div class="comp-ratio-header">
+            <span class="team-names-label" style="margin:0;">各組題目難度比例設定（確保每一組抽到的難度比例完全一致）</span>
+            <div class="comp-ratio-presets">
+              <button type="button" class="btn btn-outline btn-sm ratio-preset-btn" data-e="50" data-m="30" data-h="20">50 / 30 / 20</button>
+              <button type="button" class="btn btn-outline btn-sm ratio-preset-btn" data-e="40" data-m="40" data-h="20">40 / 40 / 20</button>
+              <button type="button" class="btn btn-outline btn-sm ratio-preset-btn" data-e="34" data-m="33" data-h="33">均分 (34/33/33)</button>
+            </div>
+          </div>
+          <div class="comp-ratio-inputs">
+            <div class="setup-group">
+              <label for="comp-ratio-easy">初級比例 (%)</label>
+              <input type="number" id="comp-ratio-easy" class="form-input" value="50" min="0" max="100" step="5" />
+            </div>
+            <div class="setup-group">
+              <label for="comp-ratio-medium">中級比例 (%)</label>
+              <input type="number" id="comp-ratio-medium" class="form-input" value="30" min="0" max="100" step="5" />
+            </div>
+            <div class="setup-group">
+              <label for="comp-ratio-hard">高級比例 (%)</label>
+              <input type="number" id="comp-ratio-hard" class="form-input" value="20" min="0" max="100" step="5" />
+            </div>
+            <div class="comp-ratio-status" id="comp-ratio-sum">
+              合計：<strong>100%</strong>（各組比例一致）
+            </div>
           </div>
         </div>
 

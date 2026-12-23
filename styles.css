@@ -1358,3 +1358,54 @@ body {
   gap: 14px;
   box-shadow: var(--shadow-sm);
 }
+
+/* Competition Difficulty Ratio Box */
+.comp-ratio-box {
+  background: var(--bg-verse);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  margin-bottom: 20px;
+}
+
+.comp-ratio-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.comp-ratio-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.comp-ratio-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 1.3fr;
+  gap: 12px;
+  align-items: end;
+}
+
+.comp-ratio-status {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: #E9F2EE;
+  color: var(--accent-primary);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.comp-ratio-status.is-invalid {
+  background: var(--wrong-bg);
+  color: var(--wrong-text);
+}
+
+@media (max-width: 760px) {
+  .comp-ratio-inputs {
+    grid-template-columns: 1fr 1fr;
+  }
+}

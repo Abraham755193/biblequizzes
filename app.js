@@ -985,18 +985,73 @@
     }
   }
 
+  function gcd(a, b) {
+    a = Math.abs(a);
+    b = Math.abs(b);
+    while (b) {
+      const t = b;
+      b = a % b;
+      a = t;
+    }
+    return a || 1;
+  }
+
+  function buildShuffledRatioCycle(ePct, mPct, hPct) {
+    const g = gcd(gcd(ePct, mPct), hPct);
+    const eCount = Math.round(ePct / g);
+    const mCount = Math.round(mPct / g);
+    const hCount = Math.round(hPct / g);
+    const cycle = [];
+    for (let i = 0; i < eCount; i++) cycle.push("easy");
+    for (let i = 0; i < mCount; i++) cycle.push("medium");
+    for (let i = 0; i < hCount; i++) cycle.push("hard");
+    return shuffleArray(cycle);
+  }
+
+  function getCompRatioValues() {
+    const e = Math.max(0, Math.min(100, parseInt($("comp-ratio-easy")?.value || "0", 10) || 0));
+    const m = Math.max(0, Math.min(100, parseInt($("comp-ratio-medium")?.value || "0", 10) || 0));
+    const h = Math.max(0, Math.min(100, parseInt($("comp-ratio-hard")?.value || "0", 10) || 0));
+    return { easy: e, medium: m, hard: h, sum: e + m + h };
+  }
+
+  function updateRatioSummaryUI() {
+    const box = $("comp-ratio-box");
+    if (box) {
+      box.classList.toggle("hidden", $("comp-level")?.value !== "ratio");
+    }
+    const { sum } = getCompRatioValues();
+    const sumEl = $("comp-ratio-sum");
+    if (!sumEl) return;
+    if (sum === 100) {
+      sumEl.classList.remove("is-invalid");
+      sumEl.innerHTML = `合計：<strong>100%</strong>（各組比例完全一致）`;
+    } else {
+      sumEl.classList.add("is-invalid");
+      sumEl.innerHTML = `合計：<strong>${sum}%</strong>（請調整為 100%）`;
+    }
+  }
+
   async function startCompetition() {
+    const levelMode = $("comp-level").value;
+    const ratio = getCompRatioValues();
+    if (levelMode === "ratio" && ratio.sum !== 100) {
+      alert(`目前初級＋中級＋高級比例合計為 ${ratio.sum}%，請調整為 100% 再開始競賽！`);
+      return;
+    }
+
     const all = await loadAllCategories();
     const teamInputs = Array.from($("comp-team-names").querySelectorAll("input"));
     const teams = teamInputs.map((inp, idx) => ({
       name: inp.value.trim() || `第${idx + 1}組`,
       correct: 0,
       attempts: 0,
+      counts: { easy: 0, medium: 0, hard: 0 },
+      levelQueue: levelMode === "ratio" ? buildShuffledRatioCycle(ratio.easy, ratio.medium, ratio.hard) : [],
     }));
 
     const duration = parseInt($("comp-duration").value, 10) || 120;
     const turnMode = $("comp-turn-mode").value;
-    const levelMode = $("comp-level").value;
     const qTimeout = parseInt($("comp-q-timeout")?.value ?? "15", 10);
     const autoTts = $("comp-auto-tts").checked;
     $("toggle-tts-comp").checked = autoTts;
@@ -1005,7 +1060,7 @@
     const mixedPool =
       levelMode === "all"
         ? shuffleArray(all)
-        : levelMode === "auto"
+        : levelMode === "auto" || levelMode === "ratio"
         ? []
         : shuffleArray(all.filter((q) => q.level === levelMode));
 
@@ -1015,6 +1070,7 @@
       activeTeamIdx: 0,
       turnMode,
       levelMode,
+      ratio,
       adaptiveLevel: "easy",
       adaptiveCorrectStreak: 0,
       adaptiveWrongStreak: 0,
@@ -1028,6 +1084,7 @@
       qTimeout,
       qTimerId: null,
       qTimeLeft: 0,
+      autoNextTimerId: null,
     };
 
     $("compete-setup").classList.add("hidden");
@@ -1062,10 +1119,11 @@
       const card = document.createElement("button");
       card.type = "button";
       card.className = `team-card ${idx === state.compete.activeTeamIdx ? "is-active" : ""}`;
+      const c = team.counts || { easy: 0, medium: 0, hard: 0 };
       card.innerHTML = `
         <div class="team-card-name">${escapeHtml(team.name)}</div>
         <div class="team-card-score">${team.correct} 分</div>
-        <div class="team-card-sub">已答 ${team.attempts} 題</div>
+        <div class="team-card-sub">已答 ${team.attempts} 題（初${c.easy} 中${c.medium} 高${c.hard}）</div>
       `;
       card.addEventListener("click", () => {
         if (!state.compete.active || state.compete.answered) return;
@@ -1085,6 +1143,14 @@
 
   function pickCompeteQuestion() {
     const c = state.compete;
+    if (c.levelMode === "ratio") {
+      const team = c.teams[c.activeTeamIdx];
+      if (!team.levelQueue || team.levelQueue.length === 0) {
+        team.levelQueue = buildShuffledRatioCycle(c.ratio.easy, c.ratio.medium, c.ratio.hard);
+      }
+      const targetLevel = team.levelQueue.pop();
+      return popAdaptiveQuestion(c.pools, targetLevel);
+    }
     if (c.levelMode === "auto") {
       return popAdaptiveQuestion(c.pools, c.adaptiveLevel);
     }
@@ -1157,6 +1223,10 @@
     const isCorrect = !isTimeout && selectedIdx === q.ans;
     const team = state.compete.teams[state.compete.activeTeamIdx];
     team.attempts += 1;
+    const qLvl = q.level || "medium";
+    if (team.counts) {
+      team.counts[qLvl] = (team.counts[qLvl] || 0) + 1;
+    }
     if (isCorrect) {
       team.correct += 1;
     }
@@ -1253,12 +1323,13 @@
     sorted.forEach((team, idx) => {
       const acc = team.attempts > 0 ? Math.round((team.correct / team.attempts) * 100) : 0;
       const isWinner = team.correct === topScore && topScore > 0;
+      const c = team.counts || { easy: 0, medium: 0, hard: 0 };
       const row = document.createElement("div");
       row.className = `podium-item ${isWinner ? "is-winner" : ""}`;
       row.innerHTML = `
         <div>
           <span class="podium-rank">第 ${idx + 1} 名・${escapeHtml(team.name)}</span>
-          <div style="font-size:0.84rem;color:var(--text-muted);">共作答 ${team.attempts} 題・正確率 ${acc}%</div>
+          <div style="font-size:0.84rem;color:var(--text-muted);">共作答 ${team.attempts} 題（初${c.easy} 中${c.medium} 高${c.hard}）・正確率 ${acc}%</div>
         </div>
         <div class="podium-score">${team.correct} 題答對</div>
       `;
@@ -1488,6 +1559,18 @@
 
     // Competition controls
     $("comp-team-count").addEventListener("change", renderTeamNameInputs);
+    $("comp-level").addEventListener("change", updateRatioSummaryUI);
+    ["comp-ratio-easy", "comp-ratio-medium", "comp-ratio-hard"].forEach((id) => {
+      $(id)?.addEventListener("input", updateRatioSummaryUI);
+    });
+    document.querySelectorAll(".ratio-preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("comp-ratio-easy").value = btn.dataset.e;
+        $("comp-ratio-medium").value = btn.dataset.m;
+        $("comp-ratio-hard").value = btn.dataset.h;
+        updateRatioSummaryUI();
+      });
+    });
     $("btn-start-compete").addEventListener("click", startCompetition);
     $("btn-quit-compete").addEventListener("click", finishCompetition);
     $("btn-next-comp").addEventListener("click", nextCompeteQuestion);
@@ -1577,6 +1660,7 @@
   async function init() {
     bindEvents();
     renderTeamNameInputs();
+    updateRatioSummaryUI();
     updateMistakesBadge();
     try {
       const res = await fetch("data/manifest.json");
