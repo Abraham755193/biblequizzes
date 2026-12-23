@@ -326,11 +326,21 @@
     // Fallback if browser speechSynthesis never starts (e.g. muted/no TTS engine)
     speechStartTimerId = setTimeout(() => {
       if (!started) done();
-    }, 1000);
+    }, 1200);
 
-    // Fallback max duration if onend never fires
-    const maxMs = Math.min(12000, Math.max(2200, Math.round((cleaned.length * 200) / rate)));
-    speechEndTimerId = setTimeout(done, maxMs);
+    // Safety fallback if onend never fires, without interrupting active speech
+    const scheduleEndFallback = (delayMs, totalWaited = 0) => {
+      speechEndTimerId = setTimeout(() => {
+        if (finished) return;
+        if (started && window.speechSynthesis.speaking && totalWaited < 60000) {
+          scheduleEndFallback(2000, totalWaited + 2000);
+          return;
+        }
+        done();
+      }, delayMs);
+    };
+    const initialMaxMs = Math.max(15000, Math.round((cleaned.length * 450) / rate));
+    scheduleEndFallback(initialMaxMs, initialMaxMs);
 
     window.speechSynthesis.speak(utter);
   }
@@ -348,7 +358,12 @@
         startQuestionTimer(mode, target.qTimeout);
       }
       if (autoListenAfter) {
-        startListening(mode);
+        // Brief 180ms buffer after option D finishes so mic does not pick up speaker tail
+        setTimeout(() => {
+          if (!target.answered && (mode !== "compete" || state.compete.active)) {
+            startListening(mode);
+          }
+        }, 180);
       }
     });
   }
@@ -663,6 +678,12 @@
         qTimerId: null,
         qTimeLeft: 0,
       };
+      if ($("home-auto-tts") && $("toggle-tts-quiz")) {
+        $("toggle-tts-quiz").checked = $("home-auto-tts").checked;
+      }
+      if ($("home-auto-next") && $("toggle-autonext-quiz")) {
+        $("toggle-autonext-quiz").checked = $("home-auto-next").checked;
+      }
       switchView("quiz");
       renderCurrentQuestion("自動分級已啟動：由「低級」開始，連續答對將自動升級");
     } else {
@@ -694,6 +715,12 @@
       qTimerId: null,
       qTimeLeft: 0,
     };
+    if ($("home-auto-tts") && $("toggle-tts-quiz")) {
+      $("toggle-tts-quiz").checked = $("home-auto-tts").checked;
+    }
+    if ($("home-auto-next") && $("toggle-autonext-quiz")) {
+      $("toggle-autonext-quiz").checked = $("home-auto-next").checked;
+    }
     switchView("quiz");
     renderCurrentQuestion("");
   }
@@ -1447,7 +1474,16 @@
     });
     $("btn-listen-quiz").addEventListener("click", () => startListening("quiz"));
     $("toggle-tts-quiz").addEventListener("change", (e) => {
-      if (!e.target.checked) stopSpeech();
+      if ($("home-auto-tts")) $("home-auto-tts").checked = e.target.checked;
+      if (!e.target.checked) {
+        stopSpeech();
+      } else if ($("view-quiz").classList.contains("active") && !state.quiz.answered) {
+        const q = state.quiz.questions[state.quiz.index];
+        if (q) speakQuestion(q, "quiz", true);
+      }
+    });
+    $("toggle-autonext-quiz").addEventListener("change", (e) => {
+      if ($("home-auto-next")) $("home-auto-next").checked = e.target.checked;
     });
 
     // Competition controls
