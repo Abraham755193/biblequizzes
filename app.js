@@ -1032,6 +1032,17 @@
     }
   }
 
+  function updateCompTurnModeUI() {
+    const mode = $("comp-turn-mode")?.value;
+    $("comp-team-qcount-group")?.classList.toggle("hidden", mode !== "sequential");
+  }
+
+  function formatDurationLabel(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return s === 0 ? `${m} 分鐘` : `${m} 分 ${s} 秒`;
+  }
+
   async function startCompetition() {
     const levelMode = $("comp-level").value;
     const ratio = getCompRatioValues();
@@ -1052,6 +1063,7 @@
 
     const duration = parseInt($("comp-duration").value, 10) || 120;
     const turnMode = $("comp-turn-mode").value;
+    const teamQCount = parseInt($("comp-team-qcount")?.value || "10", 10) || 0;
     const qTimeout = parseInt($("comp-q-timeout")?.value ?? "15", 10);
     const autoTts = $("comp-auto-tts").checked;
     $("toggle-tts-comp").checked = autoTts;
@@ -1069,6 +1081,9 @@
       teams,
       activeTeamIdx: 0,
       turnMode,
+      teamQCount,
+      duration,
+      awaitingManualStart: false,
       levelMode,
       ratio,
       adaptiveLevel: "easy",
@@ -1090,18 +1105,93 @@
     $("compete-setup").classList.add("hidden");
     $("compete-result").classList.add("hidden");
     $("compete-arena").classList.remove("hidden");
+    $("comp-timer-label").textContent = turnMode === "sequential" ? "本組剩餘時間" : "總剩餘時間";
 
-    updateCompeteTimerUI();
-    renderScoreboard();
-    loadNextCompeteQuestion();
+    if (turnMode === "sequential") {
+      promptTeamReady(0, "");
+    } else {
+      $("comp-ready-box").classList.add("hidden");
+      $("comp-question-card").classList.remove("hidden");
+      $("comp-host-bar").classList.remove("hidden");
+      updateCompeteTimerUI();
+      renderScoreboard();
+      loadNextCompeteQuestion();
+      startCompeteInterval();
+    }
+  }
 
+  function startCompeteInterval() {
+    if (state.compete.timerId) {
+      clearInterval(state.compete.timerId);
+    }
     state.compete.timerId = setInterval(() => {
       state.compete.timeLeft -= 1;
       updateCompeteTimerUI();
       if (state.compete.timeLeft <= 0) {
-        finishCompetition();
+        if (state.compete.turnMode === "sequential") {
+          advanceSequentialTeamOrFinish();
+        } else {
+          finishCompetition();
+        }
       }
     }, 1000);
+  }
+
+  function promptTeamReady(teamIdx, prevSummary = "") {
+    stopAutoNext("compete");
+    stopQuestionTimer("compete");
+    stopSpeech();
+    stopListening();
+    if (state.compete.timerId) {
+      clearInterval(state.compete.timerId);
+      state.compete.timerId = null;
+    }
+
+    state.compete.activeTeamIdx = teamIdx;
+    state.compete.timeLeft = state.compete.duration;
+    state.compete.awaitingManualStart = true;
+
+    const team = state.compete.teams[teamIdx];
+    updateCompeteTimerUI();
+    renderScoreboard();
+
+    $("comp-question-card").classList.add("hidden");
+    $("comp-host-bar").classList.add("hidden");
+    $("comp-qtimer-box").classList.add("hidden");
+    $("comp-ready-box").classList.remove("hidden");
+
+    const prevEl = $("comp-ready-prev");
+    if (prevSummary) {
+      prevEl.textContent = prevSummary;
+      prevEl.classList.remove("hidden");
+    } else {
+      prevEl.classList.add("hidden");
+    }
+
+    const qPart = state.compete.teamQCount > 0 ? `，共 ${state.compete.teamQCount} 題` : "，限時內作答";
+    $("comp-ready-title").textContent = `輪到「${team.name}」上場`;
+    $("comp-ready-desc").textContent = `點擊下方按鈕後，才開始為「${team.name}」倒數計時（${formatDurationLabel(state.compete.duration)}${qPart}）並出題。`;
+    $("btn-start-team-turn").textContent = `▶ 手動啟動「${team.name}」開始答題`;
+  }
+
+  function beginTeamTurn() {
+    if (!state.compete.active || !state.compete.awaitingManualStart) return;
+    state.compete.awaitingManualStart = false;
+    $("comp-ready-box").classList.add("hidden");
+    $("comp-question-card").classList.remove("hidden");
+    $("comp-host-bar").classList.remove("hidden");
+    loadNextCompeteQuestion();
+    startCompeteInterval();
+  }
+
+  function advanceSequentialTeamOrFinish() {
+    const curTeam = state.compete.teams[state.compete.activeTeamIdx];
+    const summary = `${curTeam.name} 回合結束：共作答 ${curTeam.attempts} 題，答對 ${curTeam.correct} 題`;
+    if (state.compete.activeTeamIdx + 1 < state.compete.teams.length) {
+      promptTeamReady(state.compete.activeTeamIdx + 1, summary);
+    } else {
+      finishCompetition();
+    }
   }
 
   function updateCompeteTimerUI() {
@@ -1126,7 +1216,7 @@
         <div class="team-card-sub">已答 ${team.attempts} 題（初${c.easy} 中${c.medium} 高${c.hard}）</div>
       `;
       card.addEventListener("click", () => {
-        if (!state.compete.active || state.compete.answered) return;
+        if (!state.compete.active || state.compete.answered || state.compete.turnMode === "sequential") return;
         state.compete.activeTeamIdx = idx;
         renderScoreboard();
         updateActiveTeamBadge();
@@ -1173,7 +1263,14 @@
 
     applyLevelBadge($("comp-q-level"), q.level);
     $("comp-q-type").textContent = q.typeLabel;
-    $("comp-q-count").textContent = `第 ${state.compete.qIndex} 題`;
+    if (state.compete.turnMode === "sequential") {
+      const team = state.compete.teams[state.compete.activeTeamIdx];
+      const num = team.attempts + 1;
+      $("comp-q-count").textContent =
+        state.compete.teamQCount > 0 ? `第 ${num} / ${state.compete.teamQCount} 題` : `第 ${num} 題`;
+    } else {
+      $("comp-q-count").textContent = `第 ${state.compete.qIndex} 題`;
+    }
 
     if (q.type === "book" || q.type === "match") {
       $("comp-ref-display").textContent = "作答後揭曉書卷與章節出處";
@@ -1280,6 +1377,15 @@
     stopAutoNext("compete");
     stopSpeech();
     if (!state.compete.active) return;
+    if (state.compete.turnMode === "sequential") {
+      const curTeam = state.compete.teams[state.compete.activeTeamIdx];
+      if (state.compete.teamQCount > 0 && curTeam.attempts >= state.compete.teamQCount) {
+        advanceSequentialTeamOrFinish();
+        return;
+      }
+      loadNextCompeteQuestion();
+      return;
+    }
     if (state.compete.turnMode === "rotate") {
       state.compete.activeTeamIdx =
         (state.compete.activeTeamIdx + 1) % state.compete.teams.length;
@@ -1559,6 +1665,8 @@
 
     // Competition controls
     $("comp-team-count").addEventListener("change", renderTeamNameInputs);
+    $("comp-turn-mode").addEventListener("change", updateCompTurnModeUI);
+    $("btn-start-team-turn").addEventListener("click", beginTeamTurn);
     $("comp-level").addEventListener("change", updateRatioSummaryUI);
     ["comp-ratio-easy", "comp-ratio-medium", "comp-ratio-hard"].forEach((id) => {
       $(id)?.addEventListener("input", updateRatioSummaryUI);
@@ -1645,7 +1753,7 @@
           e.preventDefault();
           nextQuestion();
         }
-      } else if ($("view-compete").classList.contains("active") && state.compete.active) {
+      } else if ($("view-compete").classList.contains("active") && state.compete.active && !state.compete.awaitingManualStart) {
         if (!state.compete.answered && k in keyMap) {
           e.preventDefault();
           handleCompeteAnswer(keyMap[k]);
@@ -1660,6 +1768,7 @@
   async function init() {
     bindEvents();
     renderTeamNameInputs();
+    updateCompTurnModeUI();
     updateRatioSummaryUI();
     updateMistakesBadge();
     try {

@@ -296,7 +296,18 @@
             <label for="comp-turn-mode">作答方式</label>
             <select id="comp-turn-mode" class="form-select">
               <option value="rotate" selected>輪流作答（每題依序換組）</option>
+              <option value="sequential">一組答完再換下一組（每組手動啟動）</option>
               <option value="buzz">搶答指定（自由切換搶答組別）</option>
+            </select>
+          </div>
+          <div class="setup-group hidden" id="comp-team-qcount-group">
+            <label for="comp-team-qcount">每組作答題數</label>
+            <select id="comp-team-qcount" class="form-select">
+              <option value="5">每組 5 題</option>
+              <option value="10" selected>每組 10 題</option>
+              <option value="15">每組 15 題</option>
+              <option value="20">每組 20 題</option>
+              <option value="0">不限題數（時間到換組）</option>
             </select>
           </div>
           <div class="setup-group">
@@ -371,7 +382,7 @@
         <div class="compete-header-bar">
           <button type="button" class="btn btn-ghost" id="btn-quit-compete">← 結束競賽</button>
           <div class="compete-timer-box" id="comp-timer-box">
-            <span class="timer-label">總剩餘時間</span>
+            <span class="timer-label" id="comp-timer-label">總剩餘時間</span>
             <strong class="timer-value" id="comp-timer">02:00</strong>
           </div>
           <div class="compete-meta">
@@ -385,7 +396,7 @@
         <div class="scoreboard-grid" id="comp-scoreboard"></div>
 
         <!-- Virtual Host Bar for Competition -->
-        <div class="host-bar">
+        <div class="host-bar" id="comp-host-bar">
           <div class="host-identity">
             <div class="host-avatar" id="host-avatar-comp" aria-hidden="true">🎙️</div>
             <div>
@@ -407,7 +418,18 @@
           </div>
         </div>
 
-        <article class="quiz-card">
+        <!-- Manual Start Ready Card for Sequential Mode -->
+        <div class="comp-ready-card hidden" id="comp-ready-box">
+          <p class="comp-ready-prev hidden" id="comp-ready-prev"></p>
+          <p class="summary-kicker">準備上場</p>
+          <h2 id="comp-ready-title">輪到「第一組」作答</h2>
+          <p class="comp-ready-desc" id="comp-ready-desc">點擊下方按鈕後，才會開始計時並出題。</p>
+          <button type="button" class="btn btn-primary btn-lg" id="btn-start-team-turn">
+            ▶ 手動啟動本組開始答題
+          </button>
+        </div>
+
+        <article class="quiz-card" id="comp-question-card">
           <div class="quiz-card-toprow">
             <div class="quiz-ref-banner">
               <span class="ref-icon" aria-hidden="true">📖</span>
