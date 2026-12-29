@@ -1446,3 +1446,9 @@ body {
   margin: 0 0 22px;
   color: var(--text-secondary);
 }
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

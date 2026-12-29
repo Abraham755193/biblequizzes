@@ -33,6 +33,7 @@
       qTimerId: null,
       qTimeLeft: 0,
       autoNextTimerId: null,
+      paused: false,
     },
     compete: {
       active: false,
@@ -54,6 +55,7 @@
       qTimerId: null,
       qTimeLeft: 0,
       autoNextTimerId: null,
+      paused: false,
     },
     explorer: {
       filtered: [],
@@ -116,6 +118,14 @@
     stopQuestionTimer("compete");
     stopAutoNext("quiz");
     stopAutoNext("compete");
+    state.quiz.paused = false;
+    state.compete.paused = false;
+    $("quiz-paused-card")?.classList.add("hidden");
+    $("quiz-card")?.classList.remove("hidden");
+    $("quiz-host-bar")?.classList.remove("hidden");
+    if ($("btn-pause-quiz")) $("btn-pause-quiz").textContent = "⏸ 暫停";
+    $("comp-paused-card")?.classList.add("hidden");
+    if ($("btn-pause-comp")) $("btn-pause-comp").textContent = "⏸ 暫停";
     if (viewName !== "compete" && state.compete.timerId) {
       clearInterval(state.compete.timerId);
       state.compete.timerId = null;
@@ -1588,6 +1598,75 @@
     });
   }
 
+  function pauseQuiz() {
+    if (state.quiz.paused) {
+      resumeQuiz();
+      return;
+    }
+    state.quiz.paused = true;
+    stopQuestionTimer("quiz");
+    stopAutoNext("quiz");
+    stopSpeech();
+    stopListening();
+    $("quiz-card").classList.add("hidden");
+    $("quiz-host-bar").classList.add("hidden");
+    $("quiz-paused-card").classList.remove("hidden");
+    const timerInfo =
+      state.quiz.qTimeout > 0 && !state.quiz.answered
+        ? `・本題剩餘 ${state.quiz.qTimeLeft || state.quiz.qTimeout} 秒`
+        : "";
+    $("quiz-paused-desc").textContent = `目前進度：第 ${state.quiz.index + 1} / ${state.quiz.totalTarget} 題${timerInfo}。點擊下方按鈕即可繼續作答。`;
+    $("btn-pause-quiz").textContent = "▶ 繼續";
+  }
+
+  function resumeQuiz() {
+    if (!state.quiz.paused) return;
+    state.quiz.paused = false;
+    $("quiz-paused-card").classList.add("hidden");
+    $("quiz-card").classList.remove("hidden");
+    $("quiz-host-bar").classList.remove("hidden");
+    $("btn-pause-quiz").textContent = "⏸ 暫停";
+    if (!state.quiz.answered && state.quiz.qTimeout > 0) {
+      const rem = state.quiz.qTimeLeft > 0 ? state.quiz.qTimeLeft : state.quiz.qTimeout;
+      startQuestionTimer("quiz", rem);
+    }
+  }
+
+  function pauseCompete() {
+    if (!state.compete.active || state.compete.awaitingManualStart) return;
+    if (state.compete.paused) {
+      resumeCompete();
+      return;
+    }
+    state.compete.paused = true;
+    if (state.compete.timerId) {
+      clearInterval(state.compete.timerId);
+      state.compete.timerId = null;
+    }
+    stopQuestionTimer("compete");
+    stopAutoNext("compete");
+    stopSpeech();
+    stopListening();
+    $("comp-question-card").classList.add("hidden");
+    $("comp-host-bar").classList.add("hidden");
+    $("comp-paused-card").classList.remove("hidden");
+    $("btn-pause-comp").textContent = "▶ 繼續";
+  }
+
+  function resumeCompete() {
+    if (!state.compete.active || !state.compete.paused) return;
+    state.compete.paused = false;
+    $("comp-paused-card").classList.add("hidden");
+    $("comp-question-card").classList.remove("hidden");
+    $("comp-host-bar").classList.remove("hidden");
+    $("btn-pause-comp").textContent = "⏸ 暫停";
+    startCompeteInterval();
+    if (!state.compete.answered && state.compete.qTimeout > 0) {
+      const rem = state.compete.qTimeLeft > 0 ? state.compete.qTimeLeft : state.compete.qTimeout;
+      startQuestionTimer("compete", rem);
+    }
+  }
+
   // ==================== EVENTS ====================
   function bindEvents() {
     $("nav-home-brand").addEventListener("click", () => switchView("home"));
@@ -1623,6 +1702,8 @@
     });
 
     $("btn-quit-quiz").addEventListener("click", () => switchView("home"));
+    $("btn-pause-quiz").addEventListener("click", pauseQuiz);
+    $("btn-resume-quiz").addEventListener("click", resumeQuiz);
     $("btn-next-question").addEventListener("click", nextQuestion);
 
     $("btn-summary-home").addEventListener("click", () => switchView("home"));
@@ -1681,6 +1762,8 @@
     });
     $("btn-start-compete").addEventListener("click", startCompetition);
     $("btn-quit-compete").addEventListener("click", finishCompetition);
+    $("btn-pause-comp").addEventListener("click", pauseCompete);
+    $("btn-resume-comp").addEventListener("click", resumeCompete);
     $("btn-next-comp").addEventListener("click", nextCompeteQuestion);
     $("btn-compete-again").addEventListener("click", () => {
       $("compete-result").classList.add("hidden");
@@ -1745,7 +1828,7 @@
       const keyMap = { "1": 0, "2": 1, "3": 2, "4": 3, a: 0, b: 1, c: 2, d: 3 };
       const k = e.key.toLowerCase();
 
-      if ($("view-quiz").classList.contains("active")) {
+      if ($("view-quiz").classList.contains("active") && !state.quiz.paused) {
         if (!state.quiz.answered && k in keyMap) {
           e.preventDefault();
           handleSelectOption(keyMap[k]);
@@ -1753,7 +1836,7 @@
           e.preventDefault();
           nextQuestion();
         }
-      } else if ($("view-compete").classList.contains("active") && state.compete.active && !state.compete.awaitingManualStart) {
+      } else if ($("view-compete").classList.contains("active") && state.compete.active && !state.compete.awaitingManualStart && !state.compete.paused) {
         if (!state.compete.answered && k in keyMap) {
           e.preventDefault();
           handleCompeteAnswer(keyMap[k]);

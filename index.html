@@ -159,7 +159,10 @@
     <!-- VIEW 2: QUIZ ARENA -->
     <section id="view-quiz" class="view" aria-labelledby="quiz-question-text">
       <div class="quiz-topbar">
-        <button type="button" class="btn btn-ghost" id="btn-quit-quiz">← 返回大廳</button>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-ghost" id="btn-quit-quiz">← 返回大廳</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-pause-quiz">⏸ 暫停</button>
+        </div>
         <div class="quiz-meta">
           <span class="pill pill-cat" id="quiz-cat-label">分類</span>
           <span class="pill pill-level" id="quiz-level-label">初級</span>
@@ -204,7 +207,17 @@
         </div>
       </div>
 
-      <article class="quiz-card">
+      <!-- Pause Card for Quiz -->
+      <div class="comp-ready-card hidden" id="quiz-paused-card">
+        <p class="summary-kicker">測驗暫停中</p>
+        <h2>⏸ 測驗已暫停</h2>
+        <p class="comp-ready-desc" id="quiz-paused-desc">計時器與語音已暫停，點擊下方按鈕即可繼續作答。</p>
+        <button type="button" class="btn btn-primary btn-lg" id="btn-resume-quiz">
+          ▶ 繼續作答
+        </button>
+      </div>
+
+      <article class="quiz-card" id="quiz-card">
         <div class="quiz-card-toprow">
           <div class="quiz-ref-banner">
             <span class="ref-icon" aria-hidden="true">📖</span>
@@ -380,7 +393,10 @@
       <!-- Active Competition Arena -->
       <div id="compete-arena" class="hidden">
         <div class="compete-header-bar">
-          <button type="button" class="btn btn-ghost" id="btn-quit-compete">← 結束競賽</button>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-ghost" id="btn-quit-compete">← 結束競賽</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-pause-comp">⏸ 暫停</button>
+          </div>
           <div class="compete-timer-box" id="comp-timer-box">
             <span class="timer-label" id="comp-timer-label">總剩餘時間</span>
             <strong class="timer-value" id="comp-timer">02:00</strong>
@@ -416,6 +432,16 @@
             <button type="button" class="btn btn-outline btn-sm" id="btn-read-comp">🔊 重讀題目</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-listen-comp">🎤 聽答案</button>
           </div>
+        </div>
+
+        <!-- Pause Card for Competition -->
+        <div class="comp-ready-card hidden" id="comp-paused-card">
+          <p class="summary-kicker">競賽暫停中</p>
+          <h2>⏸ 競賽已暫停</h2>
+          <p class="comp-ready-desc">競賽計時與語音已暫停，點擊下方按鈕即可繼續競賽。</p>
+          <button type="button" class="btn btn-primary btn-lg" id="btn-resume-comp">
+            ▶ 繼續競賽
+          </button>
         </div>
 
         <!-- Manual Start Ready Card for Sequential Mode -->
