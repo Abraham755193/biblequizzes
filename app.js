@@ -121,11 +121,20 @@
     state.quiz.paused = false;
     state.compete.paused = false;
     $("quiz-paused-card")?.classList.add("hidden");
-    $("quiz-card")?.classList.remove("hidden");
+    $("quiz-card")?.classList.remove("hidden", "is-paused");
     $("quiz-host-bar")?.classList.remove("hidden");
-    if ($("btn-pause-quiz")) $("btn-pause-quiz").textContent = "⏸ 暫停";
+    if ($("btn-pause-quiz")) {
+      $("btn-pause-quiz").textContent = "⏸ 暫停";
+      $("btn-pause-quiz").classList.remove("btn-primary");
+      $("btn-pause-quiz").classList.add("btn-outline");
+    }
     $("comp-paused-card")?.classList.add("hidden");
-    if ($("btn-pause-comp")) $("btn-pause-comp").textContent = "⏸ 暫停";
+    $("comp-question-card")?.classList.remove("is-paused");
+    if ($("btn-pause-comp")) {
+      $("btn-pause-comp").textContent = "⏸ 暫停";
+      $("btn-pause-comp").classList.remove("btn-primary");
+      $("btn-pause-comp").classList.add("btn-outline");
+    }
     if (viewName !== "compete" && state.compete.timerId) {
       clearInterval(state.compete.timerId);
       state.compete.timerId = null;
@@ -243,7 +252,7 @@
     box?.classList.toggle("is-warning", seconds <= 5);
 
     target.qTimerId = setInterval(() => {
-      if (target.answered || (mode === "compete" && !state.compete.active)) {
+      if (target.answered || target.paused || (mode === "compete" && !state.compete.active)) {
         stopQuestionTimer(mode);
         return;
       }
@@ -268,8 +277,10 @@
 
   let speechStartTimerId = null;
   let speechEndTimerId = null;
+  let speechGen = 0;
 
   function stopSpeech() {
+    speechGen += 1;
     if (speechStartTimerId) {
       clearTimeout(speechStartTimerId);
       speechStartTimerId = null;
@@ -292,6 +303,7 @@
       return;
     }
     stopSpeech();
+    const myGen = speechGen;
     const cleaned = cleanTextForSpeech(text);
     const utter = new SpeechSynthesisUtterance(cleaned);
     utter.lang = "zh-TW";
@@ -308,7 +320,7 @@
     let finished = false;
     let started = false;
     const done = () => {
-      if (finished) return;
+      if (finished || myGen !== speechGen) return;
       finished = true;
       if (speechStartTimerId) {
         clearTimeout(speechStartTimerId);
@@ -323,6 +335,7 @@
     };
 
     utter.onstart = () => {
+      if (myGen !== speechGen) return;
       started = true;
       if (speechStartTimerId) {
         clearTimeout(speechStartTimerId);
@@ -335,13 +348,13 @@
 
     // Fallback if browser speechSynthesis never starts (e.g. muted/no TTS engine)
     speechStartTimerId = setTimeout(() => {
-      if (!started) done();
+      if (!started && myGen === speechGen) done();
     }, 1200);
 
     // Safety fallback if onend never fires, without interrupting active speech
     const scheduleEndFallback = (delayMs, totalWaited = 0) => {
       speechEndTimerId = setTimeout(() => {
-        if (finished) return;
+        if (finished || myGen !== speechGen) return;
         if (started && window.speechSynthesis.speaking && totalWaited < 60000) {
           scheduleEndFallback(2000, totalWaited + 2000);
           return;
@@ -362,7 +375,7 @@
       .join("。");
     speakText(`${q.q}。${optsSpeech}`, mode, () => {
       const target = mode === "compete" ? state.compete : state.quiz;
-      if (target.answered) return;
+      if (target.answered || target.paused) return;
       if (mode === "compete" && !state.compete.active) return;
       if (target.qTimeout > 0 && !target.qTimerId) {
         startQuestionTimer(mode, target.qTimeout);
@@ -370,7 +383,7 @@
       if (autoListenAfter) {
         // Brief 180ms buffer after option D finishes so mic does not pick up speaker tail
         setTimeout(() => {
-          if (!target.answered && (mode !== "compete" || state.compete.active)) {
+          if (!target.answered && !target.paused && (mode !== "compete" || state.compete.active)) {
             startListening(mode);
           }
         }, 180);
@@ -408,8 +421,10 @@
   function scheduleAutoNext(mode = "quiz", delayMs = 1600) {
     stopAutoNext(mode);
     const target = mode === "compete" ? state.compete : state.quiz;
+    if (target.paused) return;
     target.autoNextTimerId = setTimeout(() => {
       target.autoNextTimerId = null;
+      if (target.paused) return;
       if (mode === "compete") {
         if (state.compete.active && state.compete.answered) {
           nextCompeteQuestion();
@@ -1608,27 +1623,34 @@
     stopAutoNext("quiz");
     stopSpeech();
     stopListening();
-    $("quiz-card").classList.add("hidden");
-    $("quiz-host-bar").classList.add("hidden");
-    $("quiz-paused-card").classList.remove("hidden");
-    const timerInfo =
-      state.quiz.qTimeout > 0 && !state.quiz.answered
-        ? `・本題剩餘 ${state.quiz.qTimeLeft || state.quiz.qTimeout} 秒`
-        : "";
-    $("quiz-paused-desc").textContent = `目前進度：第 ${state.quiz.index + 1} / ${state.quiz.totalTarget} 題${timerInfo}。點擊下方按鈕即可繼續作答。`;
+    $("quiz-card").classList.add("is-paused");
+    if (!state.quiz.answered) {
+      $("quiz-options").querySelectorAll(".option-btn").forEach((b) => (b.disabled = true));
+    }
     $("btn-pause-quiz").textContent = "▶ 繼續";
+    $("btn-pause-quiz").classList.remove("btn-outline");
+    $("btn-pause-quiz").classList.add("btn-primary");
+    setHostStatus("quiz", "⏸ 測驗已暫停（時間、語音與換題已凍結，點擊「▶ 繼續」恢復）");
   }
 
   function resumeQuiz() {
     if (!state.quiz.paused) return;
     state.quiz.paused = false;
-    $("quiz-paused-card").classList.add("hidden");
-    $("quiz-card").classList.remove("hidden");
-    $("quiz-host-bar").classList.remove("hidden");
+    $("quiz-card").classList.remove("is-paused");
+    if (!state.quiz.answered) {
+      $("quiz-options").querySelectorAll(".option-btn").forEach((b) => (b.disabled = false));
+    }
     $("btn-pause-quiz").textContent = "⏸ 暫停";
-    if (!state.quiz.answered && state.quiz.qTimeout > 0) {
-      const rem = state.quiz.qTimeLeft > 0 ? state.quiz.qTimeLeft : state.quiz.qTimeout;
-      startQuestionTimer("quiz", rem);
+    $("btn-pause-quiz").classList.remove("btn-primary");
+    $("btn-pause-quiz").classList.add("btn-outline");
+    setHostStatus("quiz", "可說「1/2/3/4」、「第一個～第四個」、「A/B/C/D」或直接唸出答案");
+    if (!state.quiz.answered) {
+      if (state.quiz.qTimeout > 0) {
+        const rem = state.quiz.qTimeLeft > 0 ? state.quiz.qTimeLeft : state.quiz.qTimeout;
+        startQuestionTimer("quiz", rem);
+      }
+    } else if ($("toggle-autonext-quiz")?.checked) {
+      scheduleAutoNext("quiz", 600);
     }
   }
 
@@ -1647,23 +1669,35 @@
     stopAutoNext("compete");
     stopSpeech();
     stopListening();
-    $("comp-question-card").classList.add("hidden");
-    $("comp-host-bar").classList.add("hidden");
-    $("comp-paused-card").classList.remove("hidden");
+    $("comp-question-card").classList.add("is-paused");
+    if (!state.compete.answered) {
+      $("comp-options").querySelectorAll(".option-btn").forEach((b) => (b.disabled = true));
+    }
     $("btn-pause-comp").textContent = "▶ 繼續";
+    $("btn-pause-comp").classList.remove("btn-outline");
+    $("btn-pause-comp").classList.add("btn-primary");
+    setHostStatus("compete", "⏸ 競賽已暫停（時間、語音與換題已凍結，點擊「▶ 繼續」恢復）");
   }
 
   function resumeCompete() {
     if (!state.compete.active || !state.compete.paused) return;
     state.compete.paused = false;
-    $("comp-paused-card").classList.add("hidden");
-    $("comp-question-card").classList.remove("hidden");
-    $("comp-host-bar").classList.remove("hidden");
+    $("comp-question-card").classList.remove("is-paused");
+    if (!state.compete.answered) {
+      $("comp-options").querySelectorAll(".option-btn").forEach((b) => (b.disabled = false));
+    }
     $("btn-pause-comp").textContent = "⏸ 暫停";
+    $("btn-pause-comp").classList.remove("btn-primary");
+    $("btn-pause-comp").classList.add("btn-outline");
+    setHostStatus("compete", "請目前作答組別作答，或點擊麥克風說出答案");
     startCompeteInterval();
-    if (!state.compete.answered && state.compete.qTimeout > 0) {
-      const rem = state.compete.qTimeLeft > 0 ? state.compete.qTimeLeft : state.compete.qTimeout;
-      startQuestionTimer("compete", rem);
+    if (!state.compete.answered) {
+      if (state.compete.qTimeout > 0) {
+        const rem = state.compete.qTimeLeft > 0 ? state.compete.qTimeLeft : state.compete.qTimeout;
+        startQuestionTimer("compete", rem);
+      }
+    } else if ($("toggle-autonext-comp")?.checked) {
+      scheduleAutoNext("compete", 600);
     }
   }
 

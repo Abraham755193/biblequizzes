@@ -1452,3 +1452,8 @@ body {
   align-items: center;
   gap: 8px;
 }
+
+.quiz-card.is-paused {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 3px rgba(184, 134, 11, 0.16);
+}
